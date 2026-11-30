@@ -83,15 +83,22 @@ const lines = [
 ];
 const section = lines.join("\n");
 
+// Drop the placeholder skip line the author left for CI, and a heading the
+// removal left with nothing under it (usually "## Honest gaps").
+const tidy = (text) => text
+  .replace(/^.*Screenshots skipped:.*CI.*(\n|$)/gim, "")
+  .replace(/^##[^\n]*\n\s*(?=^##\s|<!-- screen-captures:start -->|$(?![\s\S]))/gm, "")
+  .trimEnd();
+
 const body = run("gh", ["pr", "view", PR, "--repo", REPO, "--json", "body", "-q", ".body"]);
 const start = body.indexOf(START);
 const end = body.indexOf(END);
 let next;
 if (start !== -1 && end > start) {
-  next = body.slice(0, start) + section + body.slice(end + END.length);
+  const after = body.slice(end + END.length).trim();
+  next = `${tidy(body.slice(0, start))}\n\n${section}\n${after ? `\n${tidy(after)}\n` : ""}`;
 } else {
-  // First run: drop a placeholder skip line the author left for CI, then append.
-  next = `${body.replace(/^.*Screenshots skipped:.*CI.*\n?/im, "").trimEnd()}\n\n${section}\n`;
+  next = `${tidy(body)}\n\n${section}\n`;
 }
 if (next !== body) {
   const file = join(tmpdir(), `pr-${PR}-body.md`);
