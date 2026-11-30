@@ -7,6 +7,14 @@ description: Before/after screenshots for a PR in this repo that changes how a K
 
 Show reviewers what a PR changes on the Kindle: the same screens rendered from the base branch and from the PR head, side by side in the PR body. The captures belong to one head SHA, so a later commit that changes rendering makes them stale.
 
+**CI does this for you.** `.github/workflows/screen-captures.yml` runs on every non-draft PR from this repo that touches the files in step 1. It renders both sides, pushes the images, and keeps the PR body's `## Visual changes` section current on each push. So:
+
+- When opening the PR, write `Screenshots skipped: captured by CI after this PR opens` under `## Honest gaps`. CI removes that line when it adds the section.
+- Check that the "Screen captures" check passed, then look at the pairs (step 3).
+- Follow the manual steps below only when CI can't run: a fork PR, a draft you want captured, or a failed run.
+
+If you change the file list in step 1, change the workflow's `paths` to match.
+
 ## 1. Decide it applies
 
 Get the changed files with `git diff --name-only $(git merge-base HEAD origin/main)...HEAD`. Use the first row that matches:

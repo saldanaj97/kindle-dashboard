@@ -1,0 +1,120 @@
+# Before/after screen captures for PRs that change how a screen renders.
+# Renders main and the PR head with `npm run preview` (local wrangler dev,
+# made-up example data, no Cloudflare account or real secrets), pushes the
+# PNGs to pr-assets/pr-<n>/, and fills in the PR's "Visual changes" section.
+# The simulator page gets a Playwright screenshot when it changes.
+#
+# File list: keep in step with .claude/skills/screen-before-after/SKILL.md.
+
+name: Screen captures
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - worker/src/screens/**
+      - worker/src/render.ts
+      - worker/src/png.ts
+      - worker/src/freshness.ts
+      - worker/src/config.ts
+      - worker/package.json
+      - worker/package-lock.json
+      - worker/scripts/preview.mjs
+      - worker/sim/index.html
+      - contract/examples/**
+      - .github/workflows/screen-captures.yml
+      - .github/scripts/screen-captures.mjs
+
+permissions:
+  contents: write # push to pr-assets
+  pull-requests: write # update the PR body
+
+concurrency:
+  group: screen-captures-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+env:
+  PLAYWRIGHT_VERSION: 1.64.0
+  WRANGLER_SEND_METRICS: "false"
+
+jobs:
+  capture:
+    # Fork PRs get a read-only token and can't push the images.
+    if: github.event.pull_request.head.repo.full_name == github.repository && !github.event.pull_request.draft
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out the PR head
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          path: head
+          fetch-depth: 0
+
+      - name: Check out the base
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: base
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            head/worker/package-lock.json
+            base/worker/package-lock.json
+
+      - name: Render the base
+        working-directory: base/worker
+        run: |
+          npm ci --no-audit --no-fund
+          cp .dev.vars.example .dev.vars
+          npm run preview
+
+      - name: Render the PR head
+        working-directory: head/worker
+        run: |
+          npm ci --no-audit --no-fund
+          cp .dev.vars.example .dev.vars
+          npm run preview
+
+      - name: Did the simulator page change?
+        id: sim
+        working-directory: head
+        run: |
+          if git diff --quiet "${{ github.event.pull_request.base.sha }}...HEAD" -- worker/sim/index.html; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Screenshot the simulator page
+        if: steps.sim.outputs.changed == 'true'
+        run: |
+          npx -y "playwright@${PLAYWRIGHT_VERSION}" install --with-deps chromium
+          shoot() { # <checkout> <out.png>
+            [ -f "$1/worker/sim/server.mjs" ] || return 0
+            (cd "$1/worker" && node sim/server.mjs --fresh > "$RUNNER_TEMP/sim.log" 2>&1 &)
+            for _ in $(seq 1 90); do grep -q 'simulator:' "$RUNNER_TEMP/sim.log" && break; sleep 1; done
+            grep -q 'simulator:' "$RUNNER_TEMP/sim.log" || { cat "$RUNNER_TEMP/sim.log"; return 1; }
+            # The page holds an event stream open, so wait a fixed time, not for "load".
+            npx -y "playwright@${PLAYWRIGHT_VERSION}" screenshot --viewport-size "1500,1000" \
+              --wait-for-timeout 5000 http://127.0.0.1:8790/ "$2"
+            pkill -INT -f "sim/server.mjs" || true
+            sleep 3
+          }
+          shoot base base/out/simulator.png
+          shoot head head/out/simulator.png
+
+      - name: Publish the captures
+        working-directory: head
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          REPO: ${{ github.repository }}
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: node .github/scripts/screen-captures.mjs ../base/out out
