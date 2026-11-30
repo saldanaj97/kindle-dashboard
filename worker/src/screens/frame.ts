@@ -193,7 +193,7 @@ export function frame({ title, asOf, freshness, now, timeZone, marketNotice, bod
     h(
       { justifyContent: "space-between", fontSize: 26, height: 30, marginTop: 12, flexShrink: 0 },
       h({}, `Rendered ${formatTime(now.toISOString(), timeZone)}`),
-      h({}, "Display only"),
+      h({}, "Display only · CI TEST"),
     ),
   );
 }
