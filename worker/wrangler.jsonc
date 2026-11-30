@@ -11,7 +11,7 @@
   // add your own custom domain (README, Deploying), for example
   //   "routes": [{ "pattern": "dashboard.example.com", "custom_domain": true }],
   // or deploy with a gitignored copy of this file (wrangler.local.jsonc) that
-  // carries your account's route and KV id.
+  // carries your account's route and KV id, using `npm run deploy`.
   // Local `wrangler dev` otherwise presents requests as the route's hostname,
   // and the Access dev bypass only applies to local hostnames.
   "dev": { "host": "localhost" },
