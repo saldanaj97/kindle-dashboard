@@ -17,7 +17,7 @@ dev board, weather …  ──POST──▶    renders each screen to a grayscal
 
 - **Backend:** a Cloudflare Worker. It owns the ingest API, storage, rendering, and the data contract producers follow.
 - **Producers:** live with the data they report. Each one authenticates with its own secret and only pushes data.
-- **Kindle client:** a shell script on the jailbroken Kindle that fetches a screen every few minutes, shows it with `eips -g`, and sleeps. It holds only a Cloudflare Access service token.
+- **Kindle client:** a shell script on the jailbroken Kindle that fetches a screen, shows it with `eips -g`, and sleeps for as long as the Worker's `x-refresh-seconds` header says: 5 minutes while the market is open, 30 minutes while it is closed. It holds only a Cloudflare Access service token.
 
 ## Run it locally
 
@@ -40,7 +40,7 @@ npm run dev                      # wrangler dev on http://localhost:8787
 
 `npm run sim` shows each screen the way the Kindle will, without the device: the 1072×1448 panel inside a Kindle-sized bezel, with optional 16-level gray and paper tone. It starts its own `wrangler dev` and re-fetches the screen whenever the Worker rebuilds, so edits under `worker/src/` show up in a second or two.
 
-- **Same request as the Kindle.** It fetches `GET /screen/<name>.png` and shows what `dashboard.sh` would check: status, PNG size, bit depth, the `x-data-stale` and `x-data-as-of` headers, and whether the Kindle would display the image or keep its last one.
+- **Same request as the Kindle.** It fetches `GET /screen/<name>.png` and shows what `dashboard.sh` would check: status, PNG size, bit depth, the `x-data-stale`, `x-data-as-of` and `x-refresh-seconds` headers, and whether the Kindle would display the image or keep its last one.
 - **Data.** Buttons push the contract example or the largest allowed payload, fresh or 8 days old, through the real ingest route. You can also edit the JSON and push it; contract errors show in the page. Pushes only ever go to the local Worker.
 - **Live.** Started inside the project's 1Password environment (`op-sa run --environment <id> -- npm run sim`), it can also fetch the deployed screens, read-only, with the Access service token from `CF_CLIENT_ID` / `CF_CLIENT_SECRET`. The token stays in the server process and never reaches the browser.
 - `npm run sim -- --fresh` starts with empty local data. `SIM_PORT` changes the port. It listens on 127.0.0.1 only.
@@ -76,7 +76,7 @@ Rendering: [Satori](https://github.com/vercel/satori) (through `@cf-wasm/satori`
 
 Done once on 2026-11-22; kept here for rebuilding or rotating. These steps change the Cloudflare account, so the owner runs them.
 
-The Worker needs the **Workers Paid plan** (the owner has it). Each screen render is CPU-bound layout and rasterising: measured locally under `wrangler dev` at about 200 ms per trade-plans render and 330 ms per summary render with the largest payloads (about 100 ms with the examples). That is far over the Free plan's 10 ms CPU limit and well inside the Paid plan's default 30 s. `npx wrangler deploy --dry-run` (local build, no account change) measures the bundle at 3,362 KiB, 1,186 KiB gzipped, inside the Paid plan's 10 MB limit. At a 10-minute refresh that is about 4,300 renders a month.
+The Worker needs the **Workers Paid plan** (the owner has it). Each screen render is CPU-bound layout and rasterising: measured locally under `wrangler dev` at about 200 ms per trade-plans render and 330 ms per summary render with the largest payloads (about 100 ms with the examples). That is far over the Free plan's 10 ms CPU limit and well inside the Paid plan's default 30 s. `npx wrangler deploy --dry-run` (local build, no account change) measures the bundle at 3,362 KiB, 1,186 KiB gzipped, inside the Paid plan's 10 MB limit. With the Kindle fetching every 5 minutes while the market is open and every 30 minutes while it is closed, that is about 2,900 renders a month, down from about 4,300 at a fixed 10 minutes.
 
 1. **Access first.** In Zero Trust, create a service token for the Kindle, then a self-hosted Access application for `kindle.juansaldana.dev` with path `screen/*` and one policy: action **Service Auth**, include that service token. Leave `/ingest` outside the application; the producer secrets protect it. Then put your team domain (`https://<team>.cloudflareaccess.com`) and the application's **Application Audience (AUD) Tag** in `ACCESS_TEAM_DOMAIN` and `ACCESS_AUD` in `worker/wrangler.jsonc`. The Worker verifies Access's signed JWT on every `/screen/*` request and answers 403 when these are empty or the JWT is missing or invalid, so a misconfigured Access application blocks the screens instead of exposing them.
 2. **Secrets in 1Password.** Keep the service token (`CF_CLIENT_ID`, `CF_CLIENT_SECRET`) and one random ingest secret per producer (`INGEST_SECRET_TRADING`, `INGEST_SECRET_SUMMARY`) in the project's 1Password Environment. Agents read it through `op-sa` with a read-only service account.

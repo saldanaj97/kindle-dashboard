@@ -173,6 +173,8 @@ function renderDiag(r) {
   if (p.isPng && !grayOk) html += row("format", "expected 8-bit grayscale", "warn");
   html += row("bytes", r.bytes.toLocaleString());
   html += row("stale", r.headers["x-data-stale"] === "1" ? "yes (banner shown)" : r.headers["x-data-stale"] === "0" ? "no" : "–", r.headers["x-data-stale"] === "1" ? "warn" : "");
+  const refresh = r.headers["x-refresh-seconds"];
+  html += row("next fetch", refresh ? `in ${esc(refresh)} s` : "–: the Kindle waits REFRESH_SECONDS");
   html += row("data as of", asOf ? `${esc(asOf)} (${ago(asOf)})` : "–");
   html += row("url", esc(r.url));
   if (r.body) html += row("body", `<pre>${esc(r.body)}</pre>`);
