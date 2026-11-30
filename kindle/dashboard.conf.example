@@ -9,8 +9,15 @@ SCREEN="trade-plans"
 CF_ACCESS_CLIENT_ID="replace-me.access"
 CF_ACCESS_CLIENT_SECRET="replace-me"
 
-# Seconds between fetches (default 600).
+# The Worker says when to fetch next (x-refresh-seconds): every 5 min while the
+# market is open, every 30 min while it is closed, timed to land just after the
+# open. SERVER_REFRESH=0 ignores it and always waits REFRESH_SECONDS.
+SERVER_REFRESH=1
+# Seconds between fetches when the Worker sends no wait, after a failed fetch,
+# or with SERVER_REFRESH=0 (default 600, at least 60).
 REFRESH_SECONDS=600
+# Longest wait the Worker may ask for (default 3600, at least 60).
+REFRESH_MAX_SECONDS=3600
 # Where the last good image and log live (default /var/local/dashboard). Keep
 # it off /mnt/us too: the cached image shows whatever the screen shows.
 CACHE_DIR="/var/local/dashboard"
