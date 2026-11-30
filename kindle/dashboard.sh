@@ -1,6 +1,7 @@
 #!/bin/sh
 # Kindle dashboard client. Fetches a screen PNG from the backend and shows it
-# with eips. Display only: the only network call is one GET per cycle.
+# with eips. Display only: the only network call is one GET per cycle. The
+# Worker's x-refresh-seconds header sets the wait before the next cycle.
 #
 # Usage: sh dashboard.sh [--once] [--dry-run] [--check]
 #   --once      fetch and display one time, then exit
@@ -41,6 +42,8 @@ esac
 . "$CONF"
 
 REFRESH_SECONDS=${REFRESH_SECONDS:-600}
+SERVER_REFRESH=${SERVER_REFRESH:-1}
+REFRESH_MAX_SECONDS=${REFRESH_MAX_SECONDS:-3600}
 CACHE_DIR=${CACHE_DIR:-/var/local/dashboard}
 PREVENT_SCREENSAVER=${PREVENT_SCREENSAVER:-0}
 CA_BUNDLE=${CA_BUNDLE:-}
@@ -59,22 +62,33 @@ if [ -n "$missing" ]; then
   echo "dashboard: missing required config:$missing" >&2
   exit 1
 fi
-case "$REFRESH_SECONDS" in
-  ''|*[!0-9]*) echo "dashboard: REFRESH_SECONDS must be a whole number" >&2; exit 1 ;;
+for v in REFRESH_SECONDS REFRESH_MAX_SECONDS; do
+  eval "val=\$$v"
+  case "$val" in
+    ''|*[!0-9]*) echo "dashboard: $v must be a whole number" >&2; exit 1 ;;
+  esac
+  if [ "$val" -lt 60 ]; then
+    echo "dashboard: $v must be at least 60" >&2
+    exit 1
+  fi
+done
+case "$SERVER_REFRESH" in
+  0|1) ;;
+  *) echo "dashboard: SERVER_REFRESH must be 0 or 1" >&2; exit 1 ;;
 esac
-if [ "$REFRESH_SECONDS" -lt 60 ]; then
-  echo "dashboard: REFRESH_SECONDS must be at least 60" >&2
-  exit 1
-fi
 # The service token travels in headers, so never send it over plain HTTP.
 case "$BASE_URL" in
   https://*) ;;
   *) echo "dashboard: BASE_URL must start with https://" >&2; exit 1 ;;
 esac
 
+# Files written here stay private to root: the cached image shows the screen,
+# and the response headers can include an Access session cookie.
+umask 077
 mkdir -p "$CACHE_DIR" || { echo "dashboard: cannot create $CACHE_DIR" >&2; exit 1; }
 LAST="$CACHE_DIR/last.png"
 TMP="$CACHE_DIR/fetch.tmp"
+HDR="$CACHE_DIR/fetch.headers"
 LOG="$CACHE_DIR/dashboard.log"
 URL="${BASE_URL%/}/screen/$SCREEN.png"
 
@@ -120,7 +134,7 @@ is_png() {
 
 # Returns 0 when a new valid PNG replaced last.png.
 fetch() {
-  rm -f "$TMP"
+  rm -f "$TMP" "$HDR"
   # Headers go in through a curl config on stdin, so the secret never appears
   # in the process list.
   # shellcheck disable=SC2086
@@ -129,7 +143,7 @@ fetch() {
     curl -K - --silent --show-error --fail \
       --connect-timeout 15 --max-time 60 \
       ${CA_BUNDLE:+--cacert "$CA_BUNDLE"} \
-      -o "$TMP" "$URL" 2>"$CACHE_DIR/curl.err"
+      -D "$HDR" -o "$TMP" "$URL" 2>"$CACHE_DIR/curl.err"
   rc=$?
   if [ "$rc" -ne 0 ]; then
     log "fetch failed (curl exit $rc): $(head -n 1 "$CACHE_DIR/curl.err" 2>/dev/null)"
@@ -142,6 +156,25 @@ fetch() {
     return 1
   fi
   mv "$TMP" "$LAST"
+}
+
+# Seconds to wait before the next fetch: the Worker's x-refresh-seconds
+# header from the last good fetch, held to 60..REFRESH_MAX_SECONDS.
+# REFRESH_SECONDS when the header is missing or unreadable, or SERVER_REFRESH=0.
+next_wait() {
+  w=""
+  if [ "$SERVER_REFRESH" = 1 ] && [ -f "$HDR" ]; then
+    w=$(grep -i '^x-refresh-seconds:' "$HDR" | sed -n 's/^[^:]*:[[:space:]]*\([0-9][0-9]*\)[[:space:]]*$/\1/p' | tail -n 1)
+  fi
+  case "$w" in ''|*[!0-9]*) echo "$REFRESH_SECONDS"; return ;; esac
+  # Strip leading zeros so sh doesn't read the number as octal. More than six
+  # digits could overflow sh arithmetic, so those count as the cap.
+  w=$(echo "$w" | sed 's/^0*//')
+  if [ -z "$w" ]; then w=60
+  elif [ "${#w}" -gt 6 ] || [ "$w" -gt "$REFRESH_MAX_SECONDS" ]; then w=$REFRESH_MAX_SECONDS
+  elif [ "$w" -lt 60 ]; then w=60
+  fi
+  echo "$w"
 }
 
 show() {
@@ -222,14 +255,14 @@ suspend_for() {
   return 0
 }
 
-# Waits until the next refresh. Stays awake while a computer is attached, so
-# SSH over USB keeps working: plug one in and the Kindle stops sleeping after
-# its next wake-up.
+# Waits $1 seconds until the next refresh. Stays awake while a computer is
+# attached, so SSH over USB keeps working: plug one in and the Kindle stops
+# sleeping after its next wake-up.
 wait_next() {
   if [ "$SLEEP_MODE" = suspend ] && [ "$DRY_RUN" != 1 ] && ! host_connected; then
-    suspend_for "$REFRESH_SECONDS" && return 0
+    suspend_for "$1" && return 0
   fi
-  nap "$REFRESH_SECONDS"
+  nap "$1"
 }
 
 if [ "$DRY_RUN" = 1 ]; then
@@ -248,14 +281,20 @@ while :; do
     # Skipped when the fetch failed so the last good image stays untouched.
     run eips -c
     show
+    next=$(next_wait)
+    # The headers can carry an Access session cookie; don't keep them.
+    rm -f "$HDR"
     batt=$(lipc-get-prop com.lab126.powerd battLevel 2>/dev/null)
-    log "ok: updated $LAST${batt:+ (battery $batt%)}"
+    log "ok: updated $LAST${batt:+ (battery $batt%)}, next fetch in $next s"
   else
     ok=1
+    rm -f "$HDR"
+    # Retry at the fixed rate: a failed response carries no usable header.
+    next=$REFRESH_SECONDS
     # Keep the last good image. Only draw when nothing is on screen yet.
     [ -s "$LAST" ] || show
   fi
   # --once exits with the fetch result, so callers can tell a failed fetch.
   [ "$ONCE" = 1 ] && exit "$ok"
-  wait_next
+  wait_next "$next"
 done

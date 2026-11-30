@@ -6,8 +6,11 @@ import {
   evaluateFreshness,
   formatDuration,
   marketSecondsBetween,
+  refreshSeconds,
   regularSessionStatus,
+  secondsUntilNextOpen,
 } from "../src/freshness";
+import { REFRESH } from "../src/config";
 
 const d = (iso: string) => new Date(iso);
 // Wed 2026-11-18 15:00Z = 10:00 EST
@@ -199,5 +202,45 @@ describe("describeReason", () => {
     expect(describeReason({ kind: "too-old", marketAgeSeconds: 3600, maxAgeSeconds: 1200 })).toBe(
       "60 min old in market hours (limit 20 min)",
     );
+  });
+});
+
+describe("secondsUntilNextOpen", () => {
+  it("is 0 while the session is open", () => expect(secondsUntilNextOpen(OPEN)).toBe(0));
+  it("counts to today's open before 09:30 ET", () => {
+    // Wed 08:00 EST -> 09:30 EST
+    expect(secondsUntilNextOpen(d("2026-11-18T13:00:00Z"))).toBe(90 * 60);
+  });
+  it("counts to tomorrow's open after the close", () => {
+    // Wed 16:00 EST -> Thu 09:30 EST
+    expect(secondsUntilNextOpen(d("2026-11-18T21:00:00Z"))).toBe(17.5 * 3600);
+  });
+  it("skips the weekend: Fri 16:00 ET -> Mon 09:30 ET", () => {
+    expect(secondsUntilNextOpen(d("2026-11-20T21:00:00Z"))).toBe((2 * 24 + 17.5) * 3600);
+  });
+  it("crosses the DST change: Sat 2026-03-07 12:00 EST -> Mon 09:30 EDT", () => {
+    // 2026-03-08 02:00 EST becomes 03:00 EDT, so the span is one hour short of 45.5 h.
+    expect(secondsUntilNextOpen(d("2026-03-07T17:00:00Z"))).toBe(44.5 * 3600);
+  });
+  it("rounds partial seconds up", () => {
+    expect(secondsUntilNextOpen(d("2026-11-18T14:29:59.500Z"))).toBe(1);
+  });
+});
+
+describe("refreshSeconds", () => {
+  it("uses the open rate during the session", () => expect(refreshSeconds(OPEN, REFRESH)).toBe(REFRESH.openSeconds));
+  it("uses the open rate in the last minute of the session", () => {
+    expect(refreshSeconds(d("2026-11-18T20:59:59Z"), REFRESH)).toBe(REFRESH.openSeconds);
+  });
+  it("uses the closed rate overnight and on weekends", () => {
+    expect(refreshSeconds(d("2026-11-18T21:00:00Z"), REFRESH)).toBe(REFRESH.closedSeconds);
+    expect(refreshSeconds(d("2026-11-21T15:00:00Z"), REFRESH)).toBe(REFRESH.closedSeconds);
+  });
+  it("shortens the last closed wait to land just after the open", () => {
+    // Wed 09:20 EST: 10 min to the open, plus the grace minute.
+    expect(refreshSeconds(d("2026-11-18T14:20:00Z"), REFRESH)).toBe(10 * 60 + REFRESH.afterOpenSeconds);
+  });
+  it("never goes below the Kindle's 60 s floor", () => {
+    expect(refreshSeconds(d("2026-11-18T14:29:59.999Z"), REFRESH)).toBeGreaterThanOrEqual(60);
   });
 });

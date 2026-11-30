@@ -74,6 +74,20 @@ export const SCREENS = {
 
 export type ScreenName = keyof typeof SCREENS;
 
+/**
+ * How long the Kindle should wait before its next fetch, sent as the
+ * `x-refresh-seconds` header. Fast while the regular session is open, slow
+ * while it is closed, and timed to land just after the next open.
+ */
+export const REFRESH = {
+  /** While the regular session is open. A quarter of the trade-plans stale limit. */
+  openSeconds: 5 * 60,
+  /** While it is closed: catches a pre-market or end-of-day summary within half an hour. */
+  closedSeconds: 30 * 60,
+  /** Added to the time until the open, so the first fetch of the day sees the market open. */
+  afterOpenSeconds: 60,
+} as const;
+
 /** The stale limit for a screen, given its current payload (null when there is none). */
 export function maxAgeFor(name: ScreenName, payload: { session?: unknown } | null): number {
   const screen: ScreenConfig = SCREENS[name];

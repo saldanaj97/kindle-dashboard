@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { env } from "cloudflare:workers";
+import { REFRESH } from "../src/config";
 import { readPngInfo } from "../src/png";
 import { renderScreen } from "../src/screens";
 import { planMetrics, type TradePlan } from "../src/screens/trade-plans";
@@ -14,6 +15,11 @@ async function expectPng(res: Response) {
   expect(res.status).toBe(200);
   expect(res.headers.get("content-type")).toBe("image/png");
   expect(res.headers.get("cache-control")).toBe("no-store");
+  // The value depends on the real clock; refreshSeconds itself is tested in freshness.test.ts.
+  const refresh = Number(res.headers.get("x-refresh-seconds"));
+  expect(Number.isInteger(refresh)).toBe(true);
+  expect(refresh).toBeGreaterThanOrEqual(60);
+  expect(refresh).toBeLessThanOrEqual(REFRESH.closedSeconds);
   const info = readPngInfo(new Uint8Array(await res.arrayBuffer()));
   expect(info).toEqual({ width: 1072, height: 1448, bitDepth: 8, colorType: 0 });
 }

@@ -128,7 +128,7 @@ async function fetchScreen(target, screen, localUrl) {
   const bytes = new Uint8Array(await res.arrayBuffer());
   const ms = Math.round(performance.now() - started);
   const png = inspectPng(bytes);
-  const pick = ["content-type", "cache-control", "x-data-stale", "x-data-as-of", "location"];
+  const pick = ["content-type", "cache-control", "x-data-stale", "x-data-as-of", "x-refresh-seconds", "location"];
   const out = {
     target,
     url,

@@ -8,7 +8,7 @@
 2. Checks the response is a PNG (8-byte signature). If so, it replaces `last.png` atomically.
 3. On success, runs `eips -c` (clear) then `eips -g last.png`. The clear is only for new images, to limit ghosting.
 4. On failure, logs one line and leaves the last good image on screen. If there has never been a good image, it prints `dashboard: no image yet` with `eips` text mode.
-5. Sleeps `REFRESH_SECONDS` (default 600).
+5. Sleeps for as long as the Worker's `x-refresh-seconds` header asks (see below), or `REFRESH_SECONDS` (default 600) when the header is missing or the fetch failed.
 
 It makes no other network calls and triggers nothing. The token is passed to curl through stdin, so it is not in the process list, and it is never logged.
 
@@ -82,7 +82,16 @@ The fetch still runs (so point `BASE_URL` at something safe); `eips` and `lipc-s
 
 ## Config
 
-See `dashboard.conf.example`. Required: `BASE_URL` (must be `https://`), `SCREEN`, `CF_ACCESS_CLIENT_ID`, `CF_ACCESS_CLIENT_SECRET`. Optional: `REFRESH_SECONDS` (at least 60; default 600), `CACHE_DIR`, `CA_BUNDLE` (adds `curl --cacert`), `PREVENT_SCREENSAVER=1` (calls `lipc-set-prop com.lab126.powerd preventScreenSaver 1`; kiosk mode sets it itself), `SLEEP_MODE` (`awake`, the default, or `suspend`; see below).
+See `dashboard.conf.example`. Required: `BASE_URL` (must be `https://`), `SCREEN`, `CF_ACCESS_CLIENT_ID`, `CF_ACCESS_CLIENT_SECRET`. Optional: `SERVER_REFRESH` (`1`, the default, follows the Worker's refresh header; `0` always waits `REFRESH_SECONDS`), `REFRESH_SECONDS` (at least 60; default 600), `REFRESH_MAX_SECONDS` (longest wait the Worker may ask for; at least 60; default 3600), `CACHE_DIR`, `CA_BUNDLE` (adds `curl --cacert`), `PREVENT_SCREENSAVER=1` (calls `lipc-set-prop com.lab126.powerd preventScreenSaver 1`; kiosk mode sets it itself), `SLEEP_MODE` (`awake`, the default, or `suspend`; see below).
+
+## Refresh timing
+
+Each screen response carries `x-refresh-seconds`, the Worker's answer to "when should I fetch again", from the New York market clock:
+
+- Regular session open (Mon to Fri, 09:30 to 16:00 New York): 300 s.
+- Closed: 1800 s, shortened so the first fetch of the day lands about a minute after 09:30.
+
+The script reads the header from the last good fetch and holds it between 60 s and `REFRESH_MAX_SECONDS`. A failed fetch retries after `REFRESH_SECONDS`. Each successful fetch logs the wait it chose (`next fetch in 300 s`). There is no holiday calendar, so a market holiday refreshes at the open rate. The values live in `REFRESH` in `worker/src/config.ts`.
 
 ## Deep sleep (`SLEEP_MODE=suspend`)
 
@@ -109,3 +118,4 @@ Verified on the real Kindle (KT5, firmware 5.19.2.0.1, jailbroken):
 
 - Battery life with `SLEEP_MODE=suspend` over a day or more (only short runs so far).
 - A failed fetch while offline recovering on the next cycle.
+- Following the Worker's `x-refresh-seconds` header on the device, and deep sleeps of 30 minutes (only 1- and 2-minute sleeps so far). Check with `sh dashboard.sh --once`: the log line should end `next fetch in N s`.

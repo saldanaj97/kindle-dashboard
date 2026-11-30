@@ -1,4 +1,5 @@
-import { MAX_INGEST_BYTES, PRODUCERS, SOURCES, isScreenName, isSourceName } from "./config";
+import { MAX_INGEST_BYTES, PRODUCERS, REFRESH, SOURCES, isScreenName, isSourceName } from "./config";
+import { refreshSeconds } from "./freshness";
 import { bearerToken, secretMatches } from "./auth";
 import { readBodyLimited } from "./body";
 import { putLatest } from "./store";
@@ -60,12 +61,15 @@ async function handleScreen(request: Request, env: Env, name: string): Promise<R
     return json(403, { error: "forbidden" });
   }
   if (!isScreenName(name)) return json(404, { error: "unknown screen" });
-  const { png, asOf, freshness } = await renderScreen(name, env, new Date());
+  const now = new Date();
+  const { png, asOf, freshness } = await renderScreen(name, env, now);
   const headers: Record<string, string> = {
     "content-type": "image/png",
     "cache-control": "no-store",
     "x-data-stale": freshness.stale ? "1" : "0",
     "x-market-open": freshness.marketClosed ? "0" : "1",
+    // When the Kindle should fetch again: fast while the market is open, slow while closed.
+    "x-refresh-seconds": String(refreshSeconds(now, REFRESH)),
   };
   if (asOf) headers["x-data-as-of"] = asOf;
   return new Response(request.method === "HEAD" ? null : png, { headers });
