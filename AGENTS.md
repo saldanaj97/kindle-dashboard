@@ -30,7 +30,7 @@ Create a new top-level folder only when its first code lands.
 
 ## Commands
 
-Run from `worker/`: `npm test` (Vitest in workerd via `@cloudflare/vitest-plugin`), `npm run typecheck`, `npm run preview` (PNGs to `out/`), `npm run dev`. After changing `wrangler.jsonc`, run `npm run types` to regenerate `worker-configuration.d.ts`.
+Run from `worker/`: `npm test` (Vitest in workerd via `@cloudflare/vitest-plugin`), `npm run typecheck`, `npm run preview` (PNGs to `out/`), `npm run sim` (screen simulator, see README), `npm run dev`. After changing `wrangler.jsonc`, run `npm run types` to regenerate `worker-configuration.d.ts`.
 
 ## Open decisions
 

@@ -30,10 +30,20 @@ cp .dev.vars.example .dev.vars   # local-only ingest secrets
 npm test                         # Vitest inside the Workers runtime
 npm run typecheck
 npm run preview                  # writes screen PNGs to ../out/ (gitignored)
+npm run sim                      # screen simulator on http://127.0.0.1:8790
 npm run dev                      # wrangler dev on http://localhost:8787
 ```
 
 `npm run preview` starts `wrangler dev`, pushes the made-up payloads in `contract/examples/` through the real ingest route, and saves each screen three ways: `out/<screen>.png` (fresh data), `out/<screen>-stale.png` (data 8 days old, so the stale banner shows) and `out/<screen>-empty.png` (no data yet).
+
+### Screen simulator
+
+`npm run sim` shows each screen the way the Kindle will, without the device: the 1072×1448 panel inside a Kindle-sized bezel, with optional 16-level gray and paper tone. It starts its own `wrangler dev` and re-fetches the screen whenever the Worker rebuilds, so edits under `worker/src/` show up in a second or two.
+
+- **Same request as the Kindle.** It fetches `GET /screen/<name>.png` and shows what `dashboard.sh` would check: status, PNG size, bit depth, the `x-data-stale` and `x-data-as-of` headers, and whether the Kindle would display the image or keep its last one.
+- **Data.** Buttons push the contract example or the largest allowed payload, fresh or 8 days old, through the real ingest route. You can also edit the JSON and push it; contract errors show in the page. Pushes only ever go to the local Worker.
+- **Live.** Started inside the project's 1Password environment (`op-sa run --environment <id> -- npm run sim`), it can also fetch the deployed screens, read-only, with the Access service token from `CF_CLIENT_ID` / `CF_CLIENT_SECRET`. The token stays in the server process and never reaches the browser.
+- `npm run sim -- --fresh` starts with empty local data. `SIM_PORT` changes the port. It listens on 127.0.0.1 only.
 
 With `npm run dev` running, try the routes by hand:
 

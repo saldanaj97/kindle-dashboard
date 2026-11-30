@@ -8,7 +8,8 @@
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "types": "wrangler types",
-    "preview": "node scripts/preview.mjs"
+    "preview": "node scripts/preview.mjs",
+    "sim": "node sim/server.mjs"
   },
   "dependencies": {
     "@cf-wasm/satori": "^0.4.2",
