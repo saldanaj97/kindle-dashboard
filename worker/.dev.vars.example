@@ -6,3 +6,8 @@ INGEST_SECRET_SUMMARY="local-dev-summary-secret"
 # The Access JWT check on /screen/* is skipped locally by `npm run dev` and
 # the preview script, which pass --var ACCESS_DEV_BYPASS:1 (wrangler loads only
 # the secrets.required names from this file). It only works on local hostnames.
+# Access settings, required names like the secrets above. Placeholders are fine
+# locally because the bypass skips the check; to try the real check, use your
+# team domain and the Access application's AUD tag.
+ACCESS_TEAM_DOMAIN="https://<team>.cloudflareaccess.com"
+ACCESS_AUD="<application-aud-tag>"

@@ -91,7 +91,7 @@ describe("checkAccess", () => {
       expect(await checkAccess(new Request(`https://${host}/screen/x.png`), { ACCESS_DEV_BYPASS: "1" })).toEqual({ ok: true });
     }
     expect(
-      await checkAccess(new Request("https://kindle.juansaldana.dev/screen/x.png"), { ACCESS_DEV_BYPASS: "1" }),
+      await checkAccess(new Request("https://dashboard.example.com/screen/x.png"), { ACCESS_DEV_BYPASS: "1" }),
     ).toEqual({ ok: false, reason: "access is not configured" });
     for (const value of ["true", "yes", " 1"]) {
       expect(
@@ -108,7 +108,7 @@ describe("checkAccess", () => {
   });
 
   it("requires the Access JWT header when configured", async () => {
-    expect(await checkAccess(new Request("https://kindle.juansaldana.dev/screen/x.png"), configured)).toEqual({
+    expect(await checkAccess(new Request("https://dashboard.example.com/screen/x.png"), configured)).toEqual({
       ok: false,
       reason: "missing access token",
     });
@@ -119,13 +119,13 @@ describe("screen route on the real hostname", () => {
   it("answers a generic 403 without a valid Access JWT, even for unknown screens and HEAD", async () => {
     for (const path of ["/screen/trade-plans.png", "/screen/market-summary.png", "/screen/nope.png"]) {
       for (const method of ["GET", "HEAD"]) {
-        const res = await exports.default.fetch(new Request(`https://kindle.juansaldana.dev${path}`, { method }));
+        const res = await exports.default.fetch(new Request(`https://dashboard.example.com${path}`, { method }));
         expect(res.status).toBe(403);
         if (method === "GET") expect(await res.json()).toEqual({ error: "forbidden" });
       }
     }
     const bad = await exports.default.fetch(
-      new Request("https://kindle.juansaldana.dev/screen/trade-plans.png", {
+      new Request("https://dashboard.example.com/screen/trade-plans.png", {
         headers: { "cf-access-jwt-assertion": "not-a-jwt" },
       }),
     );
@@ -135,7 +135,7 @@ describe("screen route on the real hostname", () => {
 
   it("other methods get 405 and no data", async () => {
     const res = await exports.default.fetch(
-      new Request("https://kindle.juansaldana.dev/screen/trade-plans.png", { method: "OPTIONS" }),
+      new Request("https://dashboard.example.com/screen/trade-plans.png", { method: "OPTIONS" }),
     );
     expect(res.status).toBe(405);
   });
