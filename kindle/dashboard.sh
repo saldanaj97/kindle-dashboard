@@ -288,6 +288,7 @@ while :; do
     log "ok: updated $LAST${batt:+ (battery $batt%)}, next fetch in $next s"
   else
     ok=1
+    rm -f "$HDR"
     # Retry at the fixed rate: a failed response carries no usable header.
     next=$REFRESH_SECONDS
     # Keep the last good image. Only draw when nothing is on screen yet.

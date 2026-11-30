@@ -80,7 +80,7 @@ export type ScreenName = keyof typeof SCREENS;
  * while it is closed, and timed to land just after the next open.
  */
 export const REFRESH = {
-  /** While the regular session is open. Half the trade-plans stale limit. */
+  /** While the regular session is open. A quarter of the trade-plans stale limit. */
   openSeconds: 5 * 60,
   /** While it is closed: catches a pre-market or end-of-day summary within half an hour. */
   closedSeconds: 30 * 60,
