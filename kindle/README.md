@@ -118,3 +118,4 @@ Verified on the real Kindle (KT5, firmware 5.19.2.0.1, jailbroken):
 
 - Battery life with `SLEEP_MODE=suspend` over a day or more (only short runs so far).
 - A failed fetch while offline recovering on the next cycle.
+- Following the Worker's `x-refresh-seconds` header on the device, and deep sleeps of 30 minutes (only 1- and 2-minute sleeps so far). Check with `sh dashboard.sh --once`: the log line should end `next fetch in N s`.

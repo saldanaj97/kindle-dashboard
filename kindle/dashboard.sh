@@ -82,6 +82,9 @@ case "$BASE_URL" in
   *) echo "dashboard: BASE_URL must start with https://" >&2; exit 1 ;;
 esac
 
+# Files written here stay private to root: the cached image shows the screen,
+# and the response headers can include an Access session cookie.
+umask 077
 mkdir -p "$CACHE_DIR" || { echo "dashboard: cannot create $CACHE_DIR" >&2; exit 1; }
 LAST="$CACHE_DIR/last.png"
 TMP="$CACHE_DIR/fetch.tmp"
@@ -161,7 +164,7 @@ fetch() {
 next_wait() {
   w=""
   if [ "$SERVER_REFRESH" = 1 ] && [ -f "$HDR" ]; then
-    w=$(tr '[:upper:]' '[:lower:]' < "$HDR" | sed -n 's/^x-refresh-seconds:[[:space:]]*\([0-9][0-9]*\)[[:space:]]*$/\1/p' | tail -n 1)
+    w=$(grep -i '^x-refresh-seconds:' "$HDR" | sed -n 's/^[^:]*:[[:space:]]*\([0-9][0-9]*\)[[:space:]]*$/\1/p' | tail -n 1)
   fi
   case "$w" in ''|*[!0-9]*) echo "$REFRESH_SECONDS"; return ;; esac
   # Strip leading zeros so sh doesn't read the number as octal. More than six
@@ -279,6 +282,8 @@ while :; do
     run eips -c
     show
     next=$(next_wait)
+    # The headers can carry an Access session cookie; don't keep them.
+    rm -f "$HDR"
     batt=$(lipc-get-prop com.lab126.powerd battLevel 2>/dev/null)
     log "ok: updated $LAST${batt:+ (battery $batt%)}, next fetch in $next s"
   else
