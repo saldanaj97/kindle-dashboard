@@ -102,6 +102,42 @@ export function marketSecondsBetween(from: Date, to: Date, stopAfterSeconds = In
   return Math.round(total);
 }
 
+/**
+ * Seconds from `now` until the next regular-session open (Mon-Fri 09:30 New
+ * York, DST-aware). 0 while the session is open. No holiday calendar.
+ */
+export function secondsUntilNextOpen(now: Date): number {
+  if (regularSessionStatus(now) === "open") return 0;
+  const today = nyParts(now);
+  let probe = Date.UTC(today.year, today.month - 1, today.day, 12);
+  // A weekend plus the rest of today is at most 4 New York dates away.
+  for (let i = 0; i < 5; i++, probe += DAY_MS) {
+    const p = nyParts(new Date(probe));
+    if (isWeekend(p.weekday)) continue;
+    const open = nyInstant(p.year, p.month, p.day, OPEN_MIN).getTime();
+    if (open > now.getTime()) return Math.ceil((open - now.getTime()) / 1000);
+  }
+  throw new Error("no regular-session open within 5 days");
+}
+
+export interface RefreshPolicy {
+  openSeconds: number;
+  closedSeconds: number;
+  afterOpenSeconds: number;
+}
+
+/**
+ * Seconds the Kindle should wait before its next fetch. While the session is
+ * open: `openSeconds`. While closed: `closedSeconds`, shortened so the fetch
+ * lands `afterOpenSeconds` after the next open. Uses the clock only, like the
+ * age check, so a holiday refreshes at the open rate.
+ */
+export function refreshSeconds(now: Date, policy: RefreshPolicy): number {
+  const untilOpen = secondsUntilNextOpen(now);
+  if (untilOpen === 0) return policy.openSeconds;
+  return Math.min(policy.closedSeconds, untilOpen + policy.afterOpenSeconds);
+}
+
 export interface FreshnessInput {
   /** The payload's `as_of`; undefined when there is no data. */
   asOf: string | undefined;
