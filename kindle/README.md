@@ -110,7 +110,7 @@ Verified on the real Kindle (KT5, firmware 5.19.2.0.1, jailbroken):
 - `curl -K -` (config from stdin, which keeps the token out of the process list) works.
 - busybox has `head -c` and `od`, so the PNG signature check works.
 - `eips -g` shows the Worker's 8-bit grayscale PNG crisply.
-- Installed in `/var/local/dashboard`, `sh dashboard.sh --once` fetches `kindle.juansaldana.dev/screen/trade-plans.png` through Access with the service token and displays it (exit 0). With no Wi-Fi it logs "Could not resolve host", shows "no image yet" and exits 1.
+- Installed in `/var/local/dashboard`, `sh dashboard.sh --once` fetches `<your-domain>/screen/trade-plans.png` through Access with the service token and displays it (exit 0). With no Wi-Fi it logs "Could not resolve host", shows "no image yet" and exits 1.
 - Deep sleep (MT8110 "Bellatrix", firmware 5.19.2.0.1): `echo mem > /sys/power/state` with the rtc0 wake alarm suspends on the first try once Wi-Fi is off and the display idle; it woke after 59 s of a 60 s alarm and Wi-Fi reconnected in 5 s. In the loop, a 2-minute refresh slept and redrew on time. With Wi-Fi on, the kernel refuses with "Device or resource busy".
 - `/var/local` is ext3 (`/dev/mmcblk0p9`), survives reboots, and `chmod 600` holds there. `/mnt/us` is a FUSE view of a vfat image; the script refuses a config under it.
 

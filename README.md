@@ -2,7 +2,7 @@
 
 Turns a jailbroken Kindle into an e-ink dashboard. Producers in the cloud push data to a small backend, the backend draws each screen as a PNG, and the Kindle only downloads and shows images.
 
-Status: backend and first two screens are deployed at `kindle.juansaldana.dev` behind Cloudflare Access. No producer pushes real data yet. The Kindle client is partly tested on a jailbroken Kindle (see `kindle/README.md`).
+Status: backend and first two screens are deployed behind Cloudflare Access (the owner's domain is not in the repo; see Deploying to set up your own). No producer pushes real data yet. The Kindle client is partly tested on a jailbroken Kindle (see `kindle/README.md`).
 
 ## How it fits together
 
@@ -42,7 +42,7 @@ npm run dev                      # wrangler dev on http://localhost:8787
 
 - **Same request as the Kindle.** It fetches `GET /screen/<name>.png` and shows what `dashboard.sh` would check: status, PNG size, bit depth, the `x-data-stale`, `x-data-as-of` and `x-refresh-seconds` headers, and whether the Kindle would display the image or keep its last one.
 - **Data.** Buttons push the contract example or the largest allowed payload, fresh or 8 days old, through the real ingest route. You can also edit the JSON and push it; contract errors show in the page. Pushes only ever go to the local Worker.
-- **Live.** Started inside the project's 1Password environment (`op-sa run --environment <id> -- npm run sim`), it can also fetch the deployed screens, read-only, with the Access service token from `CF_CLIENT_ID` / `CF_CLIENT_SECRET`. The token stays in the server process and never reaches the browser.
+- **Live.** Started with `SIM_LIVE_URL=https://<your-domain>` and the Access service token in `CF_CLIENT_ID` / `CF_CLIENT_SECRET` (for example `SIM_LIVE_URL=https://<your-domain> op-sa run --environment <id> -- npm run sim`), it can also fetch the deployed screens, read-only. Without `SIM_LIVE_URL` live mode is off. The token stays in the server process and never reaches the browser.
 - `npm run sim -- --fresh` starts with empty local data. `SIM_PORT` changes the port. It listens on 127.0.0.1 only.
 
 With `npm run dev` running, try the routes by hand:
@@ -72,22 +72,45 @@ Screens never clip silently. Each body has a fixed height; trade plans show as m
 
 Rendering: [Satori](https://github.com/vercel/satori) (through `@cf-wasm/satori`, which loads its WebAssembly the way Workers require) lays out the screen and emits SVG, [resvg](https://github.com/thx/resvg-js) rasterises it, and the Worker converts the pixels to an 8-bit grayscale PNG at 1072 x 1448. The screen size is one value, `SCREEN_SIZE` in `worker/src/config.ts`. The font is Atkinson Hyperlegible (SIL OFL), chosen for legibility at a distance.
 
-## Deploying (owner)
+## Deploying
 
-Done once on 2026-11-22; kept here for rebuilding or rotating. These steps change the Cloudflare account, so the owner runs them.
+The committed `worker/wrangler.jsonc` holds nothing that belongs to one Cloudflare account: no domain, no KV namespace id, no Access team domain or AUD. You supply those when you deploy. These steps change your Cloudflare account, so run them yourself.
 
-The Worker needs the **Workers Paid plan** (the owner has it). Each screen render is CPU-bound layout and rasterising: measured locally under `wrangler dev` at about 200 ms per trade-plans render and 330 ms per summary render with the largest payloads (about 100 ms with the examples). That is far over the Free plan's 10 ms CPU limit and well inside the Paid plan's default 30 s. `npx wrangler deploy --dry-run` (local build, no account change) measures the bundle at 3,362 KiB, 1,186 KiB gzipped, inside the Paid plan's 10 MB limit. With the Kindle fetching every 5 minutes while the market is open and every 30 minutes while it is closed, that is about 2,900 renders a month, down from about 4,300 at a fixed 10 minutes.
+The Worker needs the **Workers Paid plan**. Each screen render is CPU-bound layout and rasterising: measured locally under `wrangler dev` at about 200 ms per trade-plans render and 330 ms per summary render with the largest payloads (about 100 ms with the examples). That is far over the Free plan's 10 ms CPU limit and well inside the Paid plan's default 30 s. `npx wrangler deploy --dry-run` (local build, no account change) measures the bundle at about 3.4 MiB, 1.2 MiB gzipped, inside the Paid plan's 10 MB limit. With the Kindle fetching every 5 minutes while the market is open and every 30 minutes while it is closed, that is about 2,900 renders a month.
 
-1. **Access first.** In Zero Trust, create a service token for the Kindle, then a self-hosted Access application for `kindle.juansaldana.dev` with path `screen/*` and one policy: action **Service Auth**, include that service token. Leave `/ingest` outside the application; the producer secrets protect it. Then put your team domain (`https://<team>.cloudflareaccess.com`) and the application's **Application Audience (AUD) Tag** in `ACCESS_TEAM_DOMAIN` and `ACCESS_AUD` in `worker/wrangler.jsonc`. The Worker verifies Access's signed JWT on every `/screen/*` request and answers 403 when these are empty or the JWT is missing or invalid, so a misconfigured Access application blocks the screens instead of exposing them.
-2. **Secrets in 1Password.** Keep the service token (`CF_CLIENT_ID`, `CF_CLIENT_SECRET`) and one random ingest secret per producer (`INGEST_SECRET_TRADING`, `INGEST_SECRET_SUMMARY`) in the project's 1Password Environment. Agents read it through `op-sa` with a read-only service account.
-3. **KV namespace:** `cd worker && npx wrangler kv namespace create DASHBOARD_KV`, then put the printed `"id"` in the `kv_namespaces` entry in `worker/wrangler.jsonc`.
-4. **First deploy.** Wrangler will not deploy a new Worker whose `secrets.required` are unset, and `wrangler secret put` needs the Worker to exist, so the first deploy passes the secrets in a temporary file that is deleted afterwards:
-   ```sh
-   cd worker && op-sa run --environment <environment-id> -- sh -c 'f=$(mktemp) && trap "rm -f \"$f\"" EXIT && printf "INGEST_SECRET_TRADING=%s\nINGEST_SECRET_SUMMARY=%s\n" "$INGEST_SECRET_TRADING" "$INGEST_SECRET_SUMMARY" > "$f" && npx wrangler deploy --secrets-file "$f"'
+1. **Access first.** In Zero Trust, create a service token for the Kindle, then a self-hosted Access application for `<your-domain>` (for example `dashboard.example.com`) with path `screen/*` and one policy: action **Service Auth**, include that service token. Leave `/ingest` outside the application; the producer secrets protect it. Note your team domain (`https://<team>.cloudflareaccess.com`) and the application's **Application Audience (AUD) Tag**. They are not sensitive, but they are account-specific, so the Worker reads them as the secrets `ACCESS_TEAM_DOMAIN` and `ACCESS_AUD`. It verifies Access's signed JWT on every `/screen/*` request and answers 403 when these are empty or the JWT is missing or invalid, so a misconfigured Access application blocks the screens instead of exposing them.
+2. **Secrets in a password manager.** Keep the service token (`CF_CLIENT_ID`, `CF_CLIENT_SECRET`), one random ingest secret per producer (`INGEST_SECRET_TRADING`, `INGEST_SECRET_SUMMARY`), and the two Access values (`ACCESS_TEAM_DOMAIN`, `ACCESS_AUD`) together, for example in a 1Password Environment.
+3. **Your domain and KV namespace.** Add a route to `worker/wrangler.jsonc`, next to the existing comment:
+   ```jsonc
+   "routes": [{ "pattern": "dashboard.example.com", "custom_domain": true }],
    ```
-   Later deploys are plain `npx wrangler deploy`; the secrets stay on the Worker. `workers_dev` and `preview_urls` stay `false`, so the screens have no URL that skips Access.
-5. **Check Access before any producer pushes real data:** `curl -i https://kindle.juansaldana.dev/screen/trade-plans.png` without the token must return a redirect or 403, not a PNG. With the two `CF-Access-Client-*` headers it must return the PNG.
+   The `kv_namespaces` entry has no `id`, so the first `wrangler deploy` provisions a namespace and writes its id back into the file (Wrangler's automatic provisioning). Commit that id in your fork, or create the namespace yourself (`npx wrangler kv namespace create DASHBOARD_KV`) and put the id in the entry. `workers_dev` and `preview_urls` stay `false`, so the screens have no URL that skips Access.
+
+   To keep your domain and ids out of git (for example in a public fork), copy the file to `worker/wrangler.local.jsonc` instead (gitignored), add the route and the KV `id` there, and add `--config wrangler.local.jsonc` to every `wrangler deploy` below. Re-copy it when `wrangler.jsonc` changes.
+4. **First deploy.** Wrangler will not deploy a Worker whose `secrets.required` are unset, and `wrangler secret put` needs the Worker to exist, so the first deploy passes the secrets in a temporary file that is deleted afterwards (add the `--config` flag if you use a local config):
+   ```sh
+   cd worker && op-sa run --environment <environment-id> -- sh -c 'f=$(mktemp) && trap "rm -f \"$f\"" EXIT && printf "INGEST_SECRET_TRADING=%s\nINGEST_SECRET_SUMMARY=%s\nACCESS_TEAM_DOMAIN=%s\nACCESS_AUD=%s\n" "$INGEST_SECRET_TRADING" "$INGEST_SECRET_SUMMARY" "$ACCESS_TEAM_DOMAIN" "$ACCESS_AUD" > "$f" && npx wrangler deploy --secrets-file "$f"'
+   ```
+   Without 1Password, write the four `NAME=value` lines to a temporary file yourself and pass it to `npx wrangler deploy --secrets-file`. Later deploys are plain `npx wrangler deploy`; the secrets stay on the Worker.
+5. **Check Access before any producer pushes real data:** `curl -i https://<your-domain>/screen/trade-plans.png` without the token must return a redirect or 403, not a PNG. With the two `CF-Access-Client-*` headers it must return the PNG.
 6. Put the service token's Client ID and Secret in `/var/local/dashboard/dashboard.conf` on the device, never on its USB drive (see [kindle/README.md](kindle/README.md)).
+
+`wrangler types` (`npm run types`) generates `ACCESS_TEAM_DOMAIN` and `ACCESS_AUD` as plain `string` because they are declared in `secrets.required`.
+
+### Owner: moving the existing deployment to this layout
+
+The first deployment kept the domain, KV id and Access values in `wrangler.jsonc`. After this change they live in a gitignored `worker/wrangler.local.jsonc` and in Worker secrets. Do these in order, from the repository root, before the next deploy:
+
+1. **Put the two Access values in the 1Password Environment** as `ACCESS_TEAM_DOMAIN` and `ACCESS_AUD`. The current values are the ones in `git show 6eaf289:worker/wrangler.jsonc` (and in Zero Trust, under the Access application).
+2. **Create the local config** with the route and the existing KV namespace id taken from that same old file:
+   ```sh
+   cd worker && cp wrangler.jsonc wrangler.local.jsonc
+   ```
+   In `wrangler.local.jsonc`, add `"routes": [{ "pattern": "<current domain>", "custom_domain": true }],` and change the KV entry to `{ "binding": "DASHBOARD_KV", "id": "<current KV namespace id>" }` (both from the old file). Do not deploy with the committed `wrangler.jsonc`: with no `id`, Wrangler provisions a new, empty namespace, and the docs do not say it reuses the one already bound.
+3. **Dry run (no account change):** `npx wrangler deploy --dry-run --config wrangler.local.jsonc`. The bindings table must show `DASHBOARD_KV` with the old namespace id.
+4. **Deploy and set both secrets in one step**, using the step 4 command above with `--config wrangler.local.jsonc` added. The old `ACCESS_*` plain-text variables are not in the new config, so this deploy removes them and adds the secrets of the same names in the same version. Only the two Access secrets are new; the ingest secrets stay on the Worker.
+5. **Check:** the route still lists the domain (Workers & Pages, the Worker, Settings, Domains & Routes); the unauthenticated `curl -i https://<current domain>/screen/trade-plans.png` returns a redirect or 403; with the `CF-Access-Client-*` headers it returns a PNG; and `x-data-as-of` on a screen still shows data pushed before the deploy (the KV namespace is unchanged).
+6. If step 4 fails with a name collision between a variable and a secret, delete the two variables in the dashboard (Settings, Variables and Secrets) and run step 4 again. In the gap `/screen/*` answers 403 (the Worker fails closed) and the Kindle keeps its last image.
 
 ## Planned screens
 
