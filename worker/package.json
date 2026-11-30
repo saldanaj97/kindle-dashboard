@@ -8,6 +8,7 @@
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "types": "wrangler types",
+    "deploy": "node scripts/deploy.mjs",
     "preview": "node scripts/preview.mjs",
     "sim": "node sim/server.mjs"
   },
