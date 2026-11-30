@@ -3,7 +3,8 @@
 // the local Worker (hot reloaded) or the deployed one.
 //
 //   npm run sim                                   local Worker only
-//   op-sa run --environment <id> -- npm run sim   also the live Worker
+//   SIM_LIVE_URL=https://<your-domain> op-sa run --environment <id> -- npm run sim
+//                                                 also the live Worker
 //
 // Starts `wrangler dev` (local only, no Cloudflare account), serves the page
 // at http://127.0.0.1:8790, and makes the Kindle's own request,
@@ -24,7 +25,8 @@ const here = dirname(fileURLToPath(import.meta.url));
 const workerDir = resolve(here, "..");
 const repoDir = resolve(workerDir, "..");
 const PORT = Number(process.env.SIM_PORT ?? 8790);
-const LIVE_BASE = (process.env.SIM_LIVE_URL ?? "https://kindle.juansaldana.dev").replace(/\/$/, "");
+// No default: live mode needs the deployment's own URL.
+const LIVE_BASE = (process.env.SIM_LIVE_URL ?? "").replace(/\/$/, "");
 
 // Same list as scripts/preview.mjs: screen -> source -> the local ingest secret.
 const SCREENS = [
@@ -33,7 +35,7 @@ const SCREENS = [
 ];
 const SCREEN_SIZE = { width: 1072, height: 1448 };
 
-const live = process.env.CF_CLIENT_ID && process.env.CF_CLIENT_SECRET
+const live = LIVE_BASE && process.env.CF_CLIENT_ID && process.env.CF_CLIENT_SECRET
   ? { id: process.env.CF_CLIENT_ID, secret: process.env.CF_CLIENT_SECRET }
   : null;
 
@@ -112,7 +114,7 @@ function inspectPng(bytes) {
 
 async function fetchScreen(target, screen, localUrl) {
   if (!SCREENS.some((s) => s.screen === screen)) return { error: `unknown screen ${screen}` };
-  if (target === "live" && !live) return { error: "live needs CF_CLIENT_ID and CF_CLIENT_SECRET; start with op-sa run" };
+  if (target === "live" && !live) return { error: "live needs SIM_LIVE_URL, CF_CLIENT_ID and CF_CLIENT_SECRET (see README, Simulator)" };
   const base = target === "live" ? LIVE_BASE : localUrl;
   const url = `${base}/screen/${screen}.png`;
   const headers = target === "live"
@@ -227,7 +229,7 @@ const server = createServer(async (req, res) => {
 });
 
 server.listen(PORT, "127.0.0.1", () => {
-  console.log(`simulator: http://127.0.0.1:${PORT}  (local Worker ${localUrl}; live ${live ? LIVE_BASE : "off: start with op-sa run to enable"})`);
+  console.log(`simulator: http://127.0.0.1:${PORT}  (local Worker ${localUrl}; live ${live ? LIVE_BASE : "off: set SIM_LIVE_URL, CF_CLIENT_ID and CF_CLIENT_SECRET to enable"})`);
 });
 
 function shutdown() {

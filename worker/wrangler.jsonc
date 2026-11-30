@@ -7,30 +7,37 @@
   // Cloudflare Access. A *.workers.dev or preview URL would bypass Access.
   "workers_dev": false,
   "preview_urls": false,
-  // Custom domain. Cloudflare Access guards kindle.juansaldana.dev/screen/*.
-  "routes": [{ "pattern": "kindle.juansaldana.dev", "custom_domain": true }],
+  // No route here: this file holds nothing account-specific. Before deploying,
+  // add your own custom domain (README, Deploying), for example
+  //   "routes": [{ "pattern": "dashboard.example.com", "custom_domain": true }],
+  // or deploy with a gitignored copy of this file (wrangler.local.jsonc) that
+  // carries your account's route and KV id.
   // Local `wrangler dev` otherwise presents requests as the route's hostname,
   // and the Access dev bypass only applies to local hostnames.
   "dev": { "host": "localhost" },
   "rules": [
     { "type": "Data", "globs": ["**/*.woff"], "fallthrough": true }
   ],
-  // Latest payload per source. Local dev and tests simulate KV.
-  "kv_namespaces": [
-    { "binding": "DASHBOARD_KV", "id": "19f887565c044b75b5ec083daf97ccd3" }
-  ],
-  // Per-producer ingest secrets. The first deploy passes them with
-  // --secrets-file (README, Deploying); rotate later with `wrangler secret put`.
-  // Locally they come from .dev.vars (see .dev.vars.example).
+  // Latest payload per source. Local dev and tests simulate KV. No "id": the
+  // first `wrangler deploy` provisions a namespace and writes its id back here
+  // (or put an existing namespace's id here yourself).
+  "kv_namespaces": [{ "binding": "DASHBOARD_KV" }],
+  // Per-producer ingest secrets, plus the Cloudflare Access team domain and
+  // application AUD (not sensitive, but account-specific, so they live outside
+  // this file). The Worker verifies the Cf-Access-Jwt-Assertion JWT on
+  // /screen/* and answers 403 when the Access pair is empty or the JWT is
+  // invalid. The first deploy passes them with --secrets-file (README,
+  // Deploying); rotate later with `wrangler secret put`. Locally they come
+  // from .dev.vars (see .dev.vars.example).
   "secrets": {
-    "required": ["INGEST_SECRET_TRADING", "INGEST_SECRET_SUMMARY"]
+    "required": [
+      "INGEST_SECRET_TRADING",
+      "INGEST_SECRET_SUMMARY",
+      "ACCESS_TEAM_DOMAIN",
+      "ACCESS_AUD"
+    ]
   },
   "vars": {
-    "DISPLAY_TZ": "America/New_York",
-    // Cloudflare Access: the Worker verifies the Cf-Access-Jwt-Assertion JWT on
-    // /screen/* and answers 403 when these are empty or the JWT is invalid.
-    // Neither value is a secret.
-    "ACCESS_TEAM_DOMAIN": "https://saldana-digital-media.cloudflareaccess.com",
-    "ACCESS_AUD": "2bbd833aa6409115ea81f67f50f29c8d83f965a9c634c247dcadd022add5b2c4"
+    "DISPLAY_TZ": "America/New_York"
   }
 }

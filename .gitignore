@@ -25,3 +25,6 @@ dist/
 out/
 *.png
 !docs/**/*.png
+
+# Owner deploy config: a copy of worker/wrangler.jsonc with the account's route and KV id
+worker/wrangler.local.jsonc
