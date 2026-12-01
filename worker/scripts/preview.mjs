@@ -10,6 +10,8 @@
 //   <screen>-max.png    largest payload the contract allows (test/fixtures), fresh
 //   <screen>-max-stale.png  the same, 8 days old, so the banner takes space too
 //
+// Home (home.png) gets the same five, with every source in that state.
+//
 // Secrets come from worker/.dev.vars (copy .dev.vars.example first).
 
 import { spawn } from "node:child_process";
@@ -91,7 +93,26 @@ const vars = await readDevVars();
 await mkdir(outDir, { recursive: true });
 await rm(join(outDir, ".wrangler-preview-state"), { recursive: true, force: true });
 const { child, url } = await startDev();
+const weekOld = () => new Date(Date.now() - 8 * 24 * 3600 * 1000).toISOString();
+
+// Pushes every source's example (or largest) payload with one as_of. Fresh
+// examples drop market_status, as the per-screen captures do, so the closed
+// notice follows the clock.
+async function pushAll(kind, asOf, fresh) {
+  for (const { source, secretVar } of SCREENS) {
+    const file =
+      kind === "max"
+        ? join(workerDir, "test", "fixtures", `${source}-max.json`)
+        : join(repoDir, "contract", "examples", `${source}.json`);
+    const payload = { ...JSON.parse(await readFile(file, "utf8")), as_of: asOf };
+    if (kind === "example" && fresh) delete payload.market_status;
+    await ingest(url, source, vars[secretVar], payload);
+  }
+}
+
 try {
+  // Before anything is pushed, so Home has no data at all.
+  await fetchScreen(url, "home", join(outDir, "home-empty.png"));
   for (const { screen, source, secretVar } of SCREENS) {
     const example = JSON.parse(await readFile(join(repoDir, "contract", "examples", `${source}.json`), "utf8"));
     await fetchScreen(url, screen, join(outDir, `${screen}-empty.png`));
@@ -106,6 +127,14 @@ try {
     await ingest(url, source, vars[secretVar], { ...max, as_of: weekOld });
     await fetchScreen(url, screen, join(outDir, `${screen}-max-stale.png`));
   }
+  await pushAll("example", new Date().toISOString(), true);
+  await fetchScreen(url, "home", join(outDir, "home.png"));
+  await pushAll("example", weekOld(), false);
+  await fetchScreen(url, "home", join(outDir, "home-stale.png"));
+  await pushAll("max", new Date().toISOString(), true);
+  await fetchScreen(url, "home", join(outDir, "home-max.png"));
+  await pushAll("max", weekOld(), false);
+  await fetchScreen(url, "home", join(outDir, "home-max-stale.png"));
 } finally {
   // npx starts wrangler, which starts workerd; signal the whole group.
   try {

@@ -13,7 +13,7 @@ export interface DailyCheckPayload {
   done?: string[];
 }
 
-const STATUS_LABEL: Record<DailyCheckPayload["status"], string> = {
+export const STATUS_LABEL: Record<DailyCheckPayload["status"], string> = {
   ok: "ALL CLEAR",
   attention: "NEEDS YOU",
   failed: "RUN FAILED",

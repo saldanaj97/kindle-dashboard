@@ -1,6 +1,7 @@
 import { describeClosed, describeReason, formatDuration, type Freshness } from "../freshness";
 import { SCREEN_SIZE } from "../config";
 import { FONT, h, type Child, type Node } from "../render";
+import { HOME, type NavArea } from "../nav";
 
 // E-ink rules for every screen: pure black on white, large type, no thin
 // or gray lines. Rules are at least 4 px thick.
@@ -25,16 +26,24 @@ export function formatTime(iso: string | undefined, timeZone: string): string {
 
 // Fixed heights, so each screen body knows exactly how much room it has and
 // can show "+ N more" rather than clipping. See bodyHeight().
-const PAD_TOP = PAD - 8;
-const PAD_BOTTOM = PAD - 16;
-const TITLE_H = 88;
-const DATA_LINE_H = 44;
+export const PAD_TOP = PAD - 8;
+export const PAD_BOTTOM = PAD - 16;
+export const TITLE_H = 88;
+export const DATA_LINE_H = 44;
 const DATA_LINE_MARGINS = 8 + 16;
-const HEADER_RULE = 8;
+export const HEADER_RULE = 8;
 const BANNER_MARGIN = 20;
 const BANNER_H = 112;
 const BODY_MARGIN = 20;
-const FOOTER_H = 4 + 12 + 30;
+export const FOOTER_H = 4 + 12 + 30;
+
+/** Bottom edge of the title, data line and header rule: the "back to Home" tap area. */
+export const HEADER_BOTTOM = PAD_TOP + TITLE_H + DATA_LINE_H + DATA_LINE_MARGINS + HEADER_RULE;
+
+/** Tap areas on a full screen: the header goes back to Home. */
+export function detailNav(): NavArea[] {
+  return [{ target: HOME, x: 0, y: 0, width: SCREEN_SIZE.width, height: HEADER_BOTTOM }];
+}
 
 /** Height in px available to a screen body. */
 export function bodyHeight(bannerShown: boolean): number {
@@ -116,7 +125,7 @@ export interface FrameInput {
 }
 
 /** Quieter than STALE: black outline, not inverted, beside the title. */
-function marketClosedNotice(detail: string): Node {
+export function marketClosedNotice(detail: string): Node {
   return h(
     {
       flexDirection: "column",
@@ -131,13 +140,14 @@ function marketClosedNotice(detail: string): Node {
 }
 
 /** Header with the data time, the stale banner when needed, the body, and a footer. */
+/** " (5 min ago)", " (just now)", or "" when the age is unknown. */
+export function ageSuffix(freshness: Freshness): string {
+  if (freshness.ageSeconds === null || freshness.ageSeconds < 0) return "";
+  return freshness.ageSeconds < 60 ? " (just now)" : ` (${formatDuration(freshness.ageSeconds)} ago)`;
+}
+
 export function frame({ title, asOf, freshness, now, timeZone, marketNotice, body }: FrameInput): Node {
-  const age =
-    freshness.ageSeconds === null || freshness.ageSeconds < 0
-      ? ""
-      : freshness.ageSeconds < 60
-        ? " (just now)"
-        : ` (${formatDuration(freshness.ageSeconds)} ago)`;
+  const age = ageSuffix(freshness);
   return h(
     {
       flexDirection: "column",
@@ -193,7 +203,7 @@ export function frame({ title, asOf, freshness, now, timeZone, marketNotice, bod
     h(
       { justifyContent: "space-between", fontSize: 26, height: 30, marginTop: 12, flexShrink: 0 },
       h({}, `Rendered ${formatTime(now.toISOString(), timeZone)}`),
-      h({}, "Display only"),
+      h({}, "Display only · Tap the title for Home"),
     ),
   );
 }
