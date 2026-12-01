@@ -29,7 +29,9 @@ const PORT = Number(process.env.SIM_PORT ?? 8790);
 const LIVE_BASE = (process.env.SIM_LIVE_URL ?? "").replace(/\/$/, "");
 
 // Same list as scripts/preview.mjs: screen -> source -> the local ingest secret.
+// Home has no source of its own: it shows a tile per screen.
 const SCREENS = [
+  { screen: "home", source: null, secretVar: null },
   { screen: "trade-plans", source: "trade-plans", secretVar: "INGEST_SECRET_TRADING" },
   { screen: "market-summary", source: "market-summary", secretVar: "INGEST_SECRET_SUMMARY" },
   { screen: "daily-check", source: "daily-check", secretVar: "INGEST_SECRET_DAILY_CHECK" },
@@ -131,7 +133,7 @@ async function fetchScreen(target, screen, localUrl) {
   const bytes = new Uint8Array(await res.arrayBuffer());
   const ms = Math.round(performance.now() - started);
   const png = inspectPng(bytes);
-  const pick = ["content-type", "cache-control", "x-data-stale", "x-data-as-of", "x-refresh-seconds", "location"];
+  const pick = ["content-type", "cache-control", "x-data-stale", "x-data-as-of", "x-refresh-seconds", "x-nav", "location"];
   const out = {
     target,
     url,
@@ -193,7 +195,7 @@ const server = createServer(async (req, res) => {
     }
     const example = u.pathname.match(/^\/api\/example\/([a-z-]+)$/);
     if (req.method === "GET" && example) {
-      const src = SCREENS.find((s) => s.source === example[1]);
+      const src = SCREENS.find((s) => s.source && s.source === example[1]);
       if (!src) return send(res, 404, { error: "unknown source" });
       const file = u.searchParams.get("variant") === "max"
         ? join(workerDir, "test", "fixtures", `${src.source}-max.json`)
@@ -203,7 +205,7 @@ const server = createServer(async (req, res) => {
     const ingest = u.pathname.match(/^\/api\/ingest\/([a-z-]+)$/);
     if (req.method === "POST" && ingest) {
       // Local Worker only: the simulator never writes to the deployed one.
-      const src = SCREENS.find((s) => s.source === ingest[1]);
+      const src = SCREENS.find((s) => s.source && s.source === ingest[1]);
       if (!src) return send(res, 404, { error: "unknown source" });
       const body = await readBody(req);
       const r = await fetch(`${localUrl}/ingest/${src.source}`, {
