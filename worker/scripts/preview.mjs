@@ -25,6 +25,7 @@ const outDir = join(repoDir, "out");
 const SCREENS = [
   { screen: "trade-plans", source: "trade-plans", secretVar: "INGEST_SECRET_TRADING" },
   { screen: "market-summary", source: "market-summary", secretVar: "INGEST_SECRET_SUMMARY" },
+  { screen: "daily-check", source: "daily-check", secretVar: "INGEST_SECRET_DAILY_CHECK" },
 ];
 
 async function readDevVars() {

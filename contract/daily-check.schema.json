@@ -1,0 +1,114 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/saldanaj97/kindle-dashboard/contract/daily-check.schema.json",
+  "title": "Daily check",
+  "description": "Result of the weekday memory and setup check, pushed by the daily-check routine after it writes the same result to its own notes. A failed run still pushes, with status \"failed\", so the screen never passes off an older report as today's.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "as_of",
+    "status",
+    "headline"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "as_of": {
+      "description": "When the run finished (RFC 3339 with offset).",
+      "type": "string",
+      "format": "date-time"
+    },
+    "status": {
+      "description": "ok: nothing needs the owner. attention: at least one item needs a decision. failed: the run did not finish; error says why and the lists may be partial.",
+      "enum": [
+        "ok",
+        "attention",
+        "failed"
+      ]
+    },
+    "headline": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80
+    },
+    "error": {
+      "description": "Why the run failed. Required with status \"failed\" and not allowed otherwise.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 160
+    },
+    "memory": {
+      "description": "Memory entries the run added and updated, and the total after the run.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "added": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 999
+        },
+        "updated": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 999
+        },
+        "total": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 99999
+        }
+      }
+    },
+    "needs_decision": {
+      "description": "Items waiting on the owner, most important first. Shown first; items that don't fit are counted in a \"+ N more\" line.",
+      "type": "array",
+      "maxItems": 10,
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 120
+      }
+    },
+    "open_setup": {
+      "description": "Setup items still open, most important first.",
+      "type": "array",
+      "maxItems": 10,
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 120
+      }
+    },
+    "done": {
+      "description": "What the run did on its own, most important first. Shown last.",
+      "type": "array",
+      "maxItems": 10,
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 120
+      }
+    }
+  },
+  "if": {
+    "properties": {
+      "status": {
+        "const": "failed"
+      }
+    }
+  },
+  "then": {
+    "required": [
+      "error"
+    ]
+  },
+  "else": {
+    "not": {
+      "required": [
+        "error"
+      ]
+    }
+  }
+}

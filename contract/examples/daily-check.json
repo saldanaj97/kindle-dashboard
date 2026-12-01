@@ -1,0 +1,18 @@
+{
+  "schema_version": 1,
+  "as_of": "2026-11-20T08:01:00-06:00",
+  "status": "attention",
+  "headline": "1 item needs your decision",
+  "memory": { "added": 2, "updated": 1, "total": 31 },
+  "needs_decision": [
+    "Merge two near-duplicate notes about the reading list?"
+  ],
+  "open_setup": [
+    "Move the first skill into the skills database (deferred)"
+  ],
+  "done": [
+    "Added 2 memories from yesterday's finished threads",
+    "Linked 1 superseded note to its replacement",
+    "Filled 3 empty tags with existing values"
+  ]
+}

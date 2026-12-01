@@ -1,5 +1,7 @@
 import tradePlansSchema from "../../contract/trade-plans.schema.json";
 import marketSummarySchema from "../../contract/market-summary.schema.json";
+import dailyCheckSchema from "../../contract/daily-check.schema.json";
+import type { WeekdaySchedule } from "./freshness";
 
 /**
  * Kindle Basic 11th gen (KT5): 1072x1448 portrait at 300 ppi.
@@ -14,6 +16,7 @@ export const MAX_INGEST_BYTES = 64 * 1024;
 export const PRODUCERS = {
   trading: "INGEST_SECRET_TRADING",
   summary: "INGEST_SECRET_SUMMARY",
+  "daily-check": "INGEST_SECRET_DAILY_CHECK",
 } as const satisfies Record<string, keyof Env>;
 
 export type ProducerName = keyof typeof PRODUCERS;
@@ -27,6 +30,7 @@ export interface SourceConfig {
 export const SOURCES = {
   "trade-plans": { producer: "trading", schema: tradePlansSchema },
   "market-summary": { producer: "summary", schema: marketSummarySchema },
+  "daily-check": { producer: "daily-check", schema: dailyCheckSchema },
 } as const satisfies Record<string, SourceConfig>;
 
 export type SourceName = keyof typeof SOURCES;
@@ -44,6 +48,11 @@ export interface ScreenConfig {
    * of maxAgeSeconds when the payload's session is listed here.
    */
   maxAgeBySession?: Record<string, number>;
+  /**
+   * For a once-a-weekday producer: judge freshness by this wall-clock
+   * schedule instead of market-hours age. maxAgeSeconds is then unused.
+   */
+  schedule?: WeekdaySchedule;
   /**
    * Show the quieter "market closed" notice. Off for screens that are read
    * while the market is closed by design, such as the pre-market summary.
@@ -68,6 +77,17 @@ export const SCREENS = {
     title: "Market summary",
     maxAgeSeconds: 7 * 60 * 60,
     maxAgeBySession: { "pre-market": 7 * 60 * 60, "end-of-day": 30 * 60 },
+    marketNotice: false,
+  },
+  // The daily-check routine runs weekdays at 07:58 Central and pushes when it
+  // finishes. STALE once 09:00 Central passes on a weekday with no push from
+  // that day; Friday's push stays fresh until Monday 09:00. Not a market
+  // screen, so no market-closed notice.
+  "daily-check": {
+    source: "daily-check",
+    title: "Daily check",
+    maxAgeSeconds: 0,
+    schedule: { timeZone: "America/Chicago", dueMinutes: 9 * 60 },
     marketNotice: false,
   },
 } as const satisfies Record<string, ScreenConfig>;

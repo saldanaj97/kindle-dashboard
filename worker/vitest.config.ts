@@ -7,6 +7,7 @@ import { defineConfig } from "vitest/config";
 export const TEST_SECRETS = {
   INGEST_SECRET_TRADING: "test-trading-secret",
   INGEST_SECRET_SUMMARY: "test-summary-secret",
+  INGEST_SECRET_DAILY_CHECK: "test-daily-check-secret",
   ACCESS_TEAM_DOMAIN: "https://test-team.cloudflareaccess.com",
   ACCESS_AUD: "test-access-aud",
 };

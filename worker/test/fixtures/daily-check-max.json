@@ -1,0 +1,48 @@
+{
+  "schema_version": 1,
+  "as_of": "2026-11-18T08:01:00-06:00",
+  "status": "failed",
+  "headline": "The run stopped after the memory step, so the lists below may be partial and.",
+  "error": "Notion search timed out three times while reading recently edited pages; the memory step finished but later steps did not run and check the related notes.",
+  "memory": {
+    "added": 999,
+    "updated": 999,
+    "total": 99999
+  },
+  "needs_decision": [
+    "Merge two near-duplicate notes about the reading list and check the related notes before the next run so nothing is.",
+    "Approve a new tag for weekly review notes and check the related notes before the next run so nothing is lost or filed.",
+    "Move the travel checklist under Personal and check the related notes before the next run so nothing is lost or filed.",
+    "Archive three notes marked superseded last month and check the related notes before the next run so nothing is lost.",
+    "Confirm the new owner for the project tracker and check the related notes before the next run so nothing is lost or.",
+    "Rename the meeting notes database and check the related notes before the next run so nothing is lost or filed twice.",
+    "Decide whether to keep the old inbox page and check the related notes before the next run so nothing is lost or filed.",
+    "Approve sharing the plan page with a teammate and check the related notes before the next run so nothing is lost or.",
+    "Split the long research page into two and check the related notes before the next run so nothing is lost or filed.",
+    "Remove an exclusion that no longer applies and check the related notes before the next run so nothing is lost or."
+  ],
+  "open_setup": [
+    "Move the first skill into the skills database and check the related notes before the next run so nothing is lost or.",
+    "Add a view for this week's memories and check the related notes before the next run so nothing is lost or filed twice.",
+    "Write the about page summary and check the related notes before the next run so nothing is lost or filed twice in the.",
+    "Connect the second calendar and check the related notes before the next run so nothing is lost or filed twice in the.",
+    "Pick a home for scanned receipts and check the related notes before the next run so nothing is lost or filed twice in.",
+    "Set up a weekly review template and check the related notes before the next run so nothing is lost or filed twice in.",
+    "Link the guide from the hub page and check the related notes before the next run so nothing is lost or filed twice in.",
+    "Clean up unused tags and check the related notes before the next run so nothing is lost or filed twice in the.",
+    "Add owners to the project pages and check the related notes before the next run so nothing is lost or filed twice in.",
+    "Review the auto-organize policy and check the related notes before the next run so nothing is lost or filed twice in."
+  ],
+  "done": [
+    "Added memories from yesterday's finished threads and check the related notes before the next run so nothing is lost.",
+    "Linked a superseded note to its replacement and check the related notes before the next run so nothing is lost or.",
+    "Filled empty tags with existing values and check the related notes before the next run so nothing is lost or filed.",
+    "Merged two duplicate memories and flagged the leftover and check the related notes before the next run so nothing is.",
+    "Updated the project state for the dashboard and check the related notes before the next run so nothing is lost or.",
+    "Recorded a correction to a preference and check the related notes before the next run so nothing is lost or filed.",
+    "Saved a research summary and check the related notes before the next run so nothing is lost or filed twice in the.",
+    "Updated a plan with its new date and check the related notes before the next run so nothing is lost or filed twice in.",
+    "Added source links to two memories and check the related notes before the next run so nothing is lost or filed twice.",
+    "Refreshed the open setup items list and check the related notes before the next run so nothing is lost or filed twice."
+  ]
+}

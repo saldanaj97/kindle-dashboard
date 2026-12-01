@@ -4,7 +4,16 @@ import { REFRESH } from "../src/config";
 import { readPngInfo } from "../src/png";
 import { renderScreen } from "../src/screens";
 import { planMetrics, type TradePlan } from "../src/screens/trade-plans";
-import { SUMMARY_SECRET, clearKv, call, ingest, summaryExamplePayload, tradeExamplePayload } from "./helpers";
+import {
+  DAILY_CHECK_SECRET,
+  SUMMARY_SECRET,
+  clearKv,
+  call,
+  dailyCheckExamplePayload,
+  ingest,
+  summaryExamplePayload,
+  tradeExamplePayload,
+} from "./helpers";
 
 const SCREENS = [
   { name: "trade-plans", payload: tradeExamplePayload, secret: undefined },
@@ -24,7 +33,13 @@ async function expectPng(res: Response) {
   expect(info).toEqual({ width: 1072, height: 1448, bitDepth: 8, colorType: 0 });
 }
 
-describe.each(SCREENS)("GET /screen/$name.png", ({ name, payload, secret }) => {
+// Every screen, including ones that are not market screens.
+const ALL_SCREENS = [
+  ...SCREENS,
+  { name: "daily-check", payload: dailyCheckExamplePayload, secret: DAILY_CHECK_SECRET },
+] as const;
+
+describe.each(ALL_SCREENS)("GET /screen/$name.png", ({ name, payload, secret }) => {
   beforeEach(clearKv);
 
   it("renders a stale placeholder with no data", async () => {
