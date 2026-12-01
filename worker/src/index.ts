@@ -4,12 +4,15 @@ import { bearerToken, secretMatches } from "./auth";
 import { readBodyLimited } from "./body";
 import { putLatest } from "./store";
 import { validatePayload } from "./validate";
-import { renderScreen } from "./screens";
+import { loadScreen, loadTiles, renderHomeScreen, renderScreen } from "./screens";
 import { checkAccess } from "./access";
+import { HOME, formatNav } from "./nav";
+import { HTML_HEADERS, homePage, screenPage } from "./web";
 
 // Routes:
 //   POST /ingest/<source>      producers push data; per-producer secret
 //   GET  /screen/<name>.png    the Kindle fetches screens; behind Cloudflare Access
+//   GET  /app[/<name>[.png]]   the web app: same tiles and screens for a browser; behind Access
 // Nothing the Kindle can reach triggers an action (standing rule 2).
 
 const json = (status: number, body: unknown, headers: HeadersInit = {}) =>
@@ -48,31 +51,71 @@ async function handleIngest(request: Request, env: Env, source: string): Promise
   return new Response(null, { status: 204 });
 }
 
-async function handleScreen(request: Request, env: Env, name: string): Promise<Response> {
+/** GET/HEAD only, and Access's JWT verified before anything else. Null when the request may go on. */
+async function guard(request: Request, env: Env, what: string): Promise<Response | null> {
   if (request.method !== "GET" && request.method !== "HEAD") {
     return json(405, { error: "method not allowed" }, { allow: "GET, HEAD" });
   }
-  // Verify Access's JWT before anything else, so even unknown screen names
-  // can't be probed without it.
+  // Verify Access's JWT before anything else, so even unknown names can't be
+  // probed without it.
   const access = await checkAccess(request, env);
   if (!access.ok) {
     // Generic body: callers learn nothing about the Worker's config. The reason goes to logs.
-    console.warn(`screen: 403 (${access.reason})`);
+    console.warn(`${what}: 403 (${access.reason})`);
     return json(403, { error: "forbidden" });
   }
-  if (!isScreenName(name)) return json(404, { error: "unknown screen" });
+  return null;
+}
+
+/** A rendered screen PNG with the headers the Kindle reads. */
+async function screenResponse(request: Request, env: Env, name: string): Promise<Response> {
   const now = new Date();
-  const { png, asOf, freshness } = await renderScreen(name, env, now);
   const headers: Record<string, string> = {
     "content-type": "image/png",
     "cache-control": "no-store",
-    "x-data-stale": freshness.stale ? "1" : "0",
-    "x-market-open": freshness.marketClosed ? "0" : "1",
     // When the Kindle should fetch again: fast while the market is open, slow while closed.
     "x-refresh-seconds": String(refreshSeconds(now, REFRESH)),
   };
-  if (asOf) headers["x-data-as-of"] = asOf;
+  let png: Uint8Array;
+  if (name === HOME) {
+    const home = await renderHomeScreen(env, now);
+    png = home.png;
+    headers["x-data-stale"] = home.stale ? "1" : "0";
+    headers["x-nav"] = formatNav(home.nav);
+  } else if (isScreenName(name)) {
+    const screen = await renderScreen(name, env, now);
+    png = screen.png;
+    headers["x-data-stale"] = screen.freshness.stale ? "1" : "0";
+    headers["x-market-open"] = screen.freshness.marketClosed ? "0" : "1";
+    headers["x-nav"] = formatNav(screen.nav);
+    if (screen.asOf) headers["x-data-as-of"] = screen.asOf;
+  } else {
+    return json(404, { error: "unknown screen" });
+  }
   return new Response(request.method === "HEAD" ? null : png, { headers });
+}
+
+async function handleScreen(request: Request, env: Env, name: string): Promise<Response> {
+  return (await guard(request, env, "screen")) ?? screenResponse(request, env, name);
+}
+
+/** The web app: Home tiles at /app, a screen at /app/<name>, its PNG at /app/<name>.png. */
+async function handleApp(request: Request, env: Env, rest: string): Promise<Response> {
+  const denied = await guard(request, env, "app");
+  if (denied) return denied;
+  const now = new Date();
+  const refresh = refreshSeconds(now, REFRESH);
+  const html = (body: string) => new Response(request.method === "HEAD" ? null : body, { headers: HTML_HEADERS });
+
+  if (rest === "" || rest === "/") return html(homePage(await loadTiles(env, now), now, env.DISPLAY_TZ, refresh));
+  const png = rest.match(/^\/([a-z0-9-]+)\.png$/);
+  if (png) return screenResponse(request, env, png[1]!);
+  const page = rest.match(/^\/([a-z0-9-]+)$/);
+  if (page && isScreenName(page[1]!)) {
+    const { asOf, freshness } = await loadScreen(page[1], env, now);
+    return html(screenPage({ name: page[1], asOf, freshness, now, timeZone: env.DISPLAY_TZ, refreshSeconds: refresh }));
+  }
+  return json(404, { error: "not found" });
 }
 
 export default {
@@ -82,6 +125,8 @@ export default {
     if (ingest) return handleIngest(request, env, ingest[1]!);
     const screen = pathname.match(/^\/screen\/([a-z0-9-]+)\.png$/);
     if (screen) return handleScreen(request, env, screen[1]!);
+    const app = pathname.match(/^\/app(\/.*)?$/);
+    if (app) return handleApp(request, env, app[1] ?? "");
     return json(404, { error: "not found" });
   },
 } satisfies ExportedHandler<Env>;

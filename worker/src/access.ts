@@ -11,8 +11,12 @@ const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "dashboard.test"]);
 export interface AccessConfig {
   /** https://<team>.cloudflareaccess.com — the JWT issuer and where the signing keys live. */
   teamDomain: string;
-  /** The Access application's Application Audience (AUD) tag. */
-  aud: string;
+  /**
+   * The Access application's Application Audience (AUD) tag. ACCESS_AUD may
+   * list several, comma-separated, when the Kindle screens and the web app
+   * sit in separate Access applications; a token for any of them is accepted.
+   */
+  aud: string | string[];
 }
 
 export type AccessResult = { ok: true } | { ok: false; reason: string };
@@ -33,8 +37,12 @@ function keysFor(teamDomain: string): JWTVerifyGetKey {
 /** Reads and checks the Access settings; null when they are missing or not https. */
 export function accessConfig(env: { ACCESS_TEAM_DOMAIN?: string; ACCESS_AUD?: string }): AccessConfig | null {
   const teamDomain = (env.ACCESS_TEAM_DOMAIN ?? "").trim().replace(/\/+$/, "");
-  const aud = (env.ACCESS_AUD ?? "").trim();
-  if (!teamDomain || !aud) return null;
+  const auds = (env.ACCESS_AUD ?? "")
+    .split(",")
+    .map((a) => a.trim())
+    .filter(Boolean);
+  if (!teamDomain || auds.length === 0) return null;
+  const aud = auds.length === 1 ? auds[0]! : auds;
   try {
     if (new URL(teamDomain).protocol !== "https:") return null;
   } catch {
@@ -67,7 +75,7 @@ export async function verifyAccessToken(
   }
 }
 
-/** The check for a screen request. */
+/** The check for a screen or web app request. */
 export async function checkAccess(
   request: Request,
   env: { ACCESS_TEAM_DOMAIN?: string; ACCESS_AUD?: string; ACCESS_DEV_BYPASS?: string },

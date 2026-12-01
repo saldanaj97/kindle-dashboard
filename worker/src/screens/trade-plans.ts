@@ -50,7 +50,7 @@ export function planMetrics(p: TradePlan): PlanMetrics {
   };
 }
 
-function money(value: number, currency: string): string {
+export function money(value: number, currency: string): string {
   // Compact above 100k so the value fits its column: $1,234,567 -> $1.2M.
   const compact = Math.abs(value) >= 100_000;
   return new Intl.NumberFormat("en-US", {

@@ -41,6 +41,7 @@ npm run dev                      # wrangler dev on http://localhost:8787
 `npm run sim` shows each screen the way the Kindle will, without the device: the 1072×1448 panel inside a Kindle-sized bezel, with optional 16-level gray and paper tone. It starts its own `wrangler dev` and re-fetches the screen whenever the Worker rebuilds, so edits under `worker/src/` show up in a second or two.
 
 - **Same request as the Kindle.** It fetches `GET /screen/<name>.png` and shows what `dashboard.sh` would check: status, PNG size, bit depth, the `x-data-stale`, `x-data-as-of` and `x-refresh-seconds` headers, and whether the Kindle would display the image or keep its last one.
+- **Tap navigation.** Click the screen to tap it: the simulator looks the click up in the screen's `x-nav` header and opens the target, as the Kindle client will. **Outline tap areas** draws them. With Home selected, the data buttons push every source.
 - **Data.** Buttons push the contract example or the largest allowed payload, fresh or 8 days old, through the real ingest route. You can also edit the JSON and push it; contract errors show in the page. Pushes only ever go to the local Worker.
 - **Live.** Started with `SIM_LIVE_URL=https://<your-domain>` and the Access service token in `CF_CLIENT_ID` / `CF_CLIENT_SECRET` (for example `SIM_LIVE_URL=https://<your-domain> op-sa run --environment <id> -- npm run sim`), it can also fetch the deployed screens, read-only. Without `SIM_LIVE_URL` live mode is off. The token stays in the server process and never reaches the browser.
 - `npm run sim -- --fresh` starts with empty local data. `SIM_PORT` changes the port. It listens on 127.0.0.1 only.
@@ -61,6 +62,7 @@ A missing or wrong secret gets `401`. The data contract and every response code 
 
 | Screen | Route | Source | Stale after (market hours) |
 |---|---|---|---|
+| Home: one tile per screen below, each with its own data time and STALE reason | `/screen/home.png` | all of them | each tile follows its own screen |
 | Open trade plans: entry, stop, target, distance to stop, max loss | `/screen/trade-plans.png` | `trade-plans` | 20 min |
 | Pre-market and end-of-day summary | `/screen/market-summary.png` | `market-summary` | pre-market 7 h, end-of-day 30 min |
 | Daily check: memory and setup report, items waiting on the owner | `/screen/daily-check.png` | `daily-check` | weekday schedule, not market hours (below) |
@@ -74,6 +76,38 @@ A closed market is not a data problem. Trade plans show a separate outlined **MA
 Screens never clip silently. Each body has a fixed height; trade plans show as many plans as fit (4, or 3 under the STALE banner) and the summary shows the points that fit, each followed by a `+ N more not shown` line. The summary's watch and plan-count footer always stays on screen. `npm run preview` also writes `-max` and `-max-stale` variants from the largest payloads the contract allows (`worker/test/fixtures/`).
 
 Rendering: [Satori](https://github.com/vercel/satori) (through `@cf-wasm/satori`, which loads its WebAssembly the way Workers require) lays out the screen and emits SVG, [resvg](https://github.com/thx/resvg-js) rasterises it, and the Worker converts the pixels to an 8-bit grayscale PNG at 1072 x 1448. The screen size is one value, `SCREEN_SIZE` in `worker/src/config.ts`. The font is Atkinson Hyperlegible (SIL OFL), chosen for legibility at a distance.
+
+## Home, tap navigation and the web app
+
+**Home** (`/screen/home.png`) shows a tile per screen: its state at a glance (open plans and the one closest to its stop, the summary's session and headline, the daily check's status and first decision), its data time, and its STALE reason. A tile and its full screen are built from the same loaded payload, so they always agree about freshness. A stop hit or a failed run shows inverted.
+
+**Tap map.** Every screen response carries an `x-nav` header listing its tap areas in screen pixels, one `target:x,y,width,height` per area, separated by `;`:
+
+```
+x-nav: trade-plans:48,228,976,360;market-summary:48,608,976,360;daily-check:48,988,976,360
+```
+
+On Home each tile opens its screen; on a full screen the header (title and data line) goes back to Home. The Worker derives the areas from the same constants that lay out the screen, so the picture and the map can't drift. Targets are plain screen names: a tap only ever fetches another screen, never triggers an action. `npm run sim` uses the header too: click the simulated screen to tap it, and tick **Outline tap areas** to see them.
+
+**Web app** (`/app`): the same tiles and screens for a phone or laptop, behind Cloudflare Access like the screens.
+
+| Route | Shows |
+|---|---|
+| `/app` | Home tiles as HTML, each a link to its screen |
+| `/app/<screen>` | The screen as the Kindle shows it, with its data time and STALE reason as text |
+| `/app/<screen>.png` | The same PNG as `/screen/<screen>.png` |
+
+It is read-only: GET and HEAD only, no scripts, no forms, a strict Content-Security-Policy, and every string a producer sent is escaped. Pages reload on the same schedule as the Kindle (`x-refresh-seconds`). Locally, `npm run dev` serves it at `http://localhost:8787/app`.
+
+### Owner: Access for the web app
+
+The current Access application only lets the Kindle's service token through, so a browser gets a 403 until you add a sign-in for yourself. In Zero Trust:
+
+1. Open the dashboard's Access application (the one with path `screen/*`) and add a public hostname: your domain with path `app`. That covers `/app` and everything under it.
+2. Add a policy to the same application: action **Allow**, include **Emails** = your own email. Keep the existing **Service Auth** policy for the Kindle.
+3. Check: open `https://<your-domain>/app` in a private window. You get the Access sign-in, then the tiles. `curl -i https://<your-domain>/app` without a token still returns a redirect or 403.
+
+If you'd rather keep the browser in its own Access application (path `app`, the Allow policy), its AUD tag differs from the Kindle's. Set both on the Worker, comma-separated: `npx wrangler secret put ACCESS_AUD` with `<kindle-aud>,<web-aud>`. The Worker accepts a token for either.
 
 ## Deploying
 

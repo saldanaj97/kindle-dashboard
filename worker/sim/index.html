@@ -16,7 +16,7 @@
   #device { width: max-content; background: #111214; border-radius: 120px; padding: 165px 105px 248px; box-shadow: 0 0 0 6px #2a2c30, 0 30px 80px #000a; }
   #device.nobezel { padding: 0; border-radius: 0; box-shadow: none; background: none; }
   #screen { width: 1072px; height: 1448px; background: #fff; position: relative; display: block; }
-  #screen canvas { width: 1072px; height: 1448px; display: block; image-rendering: pixelated; }
+  #screen canvas { width: 1072px; height: 1448px; display: block; image-rendering: pixelated; cursor: pointer; }
   #screen .msg { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center; padding: 80px; color: #333; font: 48px/1.3 Georgia, serif; background: #eee; }
   #screen .msg[hidden] { display: none; }
   #side { width: 400px; background: var(--panel); border-left: 1px solid var(--line); overflow-y: auto; padding: 16px; }
@@ -68,6 +68,8 @@
   <label><input type="checkbox" id="levels" checked> E-ink gray levels (16)</label>
   <label><input type="checkbox" id="paper" checked> Paper tone</label>
   <label><input type="checkbox" id="bezel" checked> Device bezel</label>
+  <label><input type="checkbox" id="areas"> Outline tap areas</label>
+  <p class="hint">Click the screen to tap it, as on the Kindle: the Worker's <code>x-nav</code> header says where each tap goes.</p>
 
   <h2>Kindle's request</h2>
   <table id="diag"><tr><td>status</td><td>–</td></tr></table>
@@ -141,6 +143,38 @@ function draw() {
     p[i] = v; p[i + 1] = v; p[i + 2] = v * 0.97;
   }
   ctx.putImageData(img, 0, 0);
+  drawAreas(ctx);
+}
+
+// --- Tap navigation: the same x-nav lookup the Kindle client makes. ---
+function navAreas() {
+  const header = current?.headers?.["x-nav"] ?? "";
+  return header.split(";").filter(Boolean).flatMap((e) => {
+    const m = e.match(/^([a-z0-9-]+):(\d+),(\d+),(\d+),(\d+)$/);
+    return m ? [{ target: m[1], x: +m[2], y: +m[3], w: +m[4], h: +m[5] }] : [];
+  });
+}
+function drawAreas(ctx) {
+  if (!$("areas").checked) return;
+  ctx.save();
+  ctx.strokeStyle = "#d33"; ctx.fillStyle = "#d33"; ctx.lineWidth = 6; ctx.setLineDash([18, 10]);
+  ctx.font = "bold 28px system-ui";
+  for (const a of navAreas()) {
+    ctx.strokeRect(a.x + 3, a.y + 3, a.w - 6, a.h - 6);
+    ctx.fillText(`→ ${a.target}`, a.x + 14, a.y + a.h - 16);
+  }
+  ctx.restore();
+}
+function tap(ev) {
+  const c = $("canvas"), r = c.getBoundingClientRect();
+  const x = Math.round(((ev.clientX - r.left) / r.width) * c.width);
+  const y = Math.round(((ev.clientY - r.top) / r.height) * c.height);
+  const hit = navAreas().find((a) => x >= a.x && x < a.x + a.w && y >= a.y && y < a.y + a.h);
+  if (!hit) return log(`tap ${x},${y}: no tap area`);
+  if (!config.screens.some((s) => s.screen === hit.target)) return log(`tap ${x},${y}: unknown target ${hit.target}`);
+  $("screenSel").value = hit.target;
+  loadScenario("fresh");
+  fetchScreen(`tap ${x},${y} → ${hit.target}`);
 }
 
 function showMessage(text) {
@@ -176,6 +210,7 @@ function renderDiag(r) {
   const refresh = r.headers["x-refresh-seconds"];
   html += row("next fetch", refresh ? `in ${esc(refresh)} s` : "–: the Kindle waits REFRESH_SECONDS");
   html += row("data as of", asOf ? `${esc(asOf)} (${ago(asOf)})` : "–");
+  html += row("tap areas", r.headers["x-nav"] ? esc(r.headers["x-nav"].split(";").map((e) => e.split(":")[0]).join(", ")) : "none", r.headers["x-nav"] ? "" : "warn");
   html += row("url", esc(r.url));
   if (r.body) html += row("body", `<pre>${esc(r.body)}</pre>`);
   $("diag").innerHTML = html;
@@ -207,6 +242,10 @@ async function fetchScreen(why = "") {
 // --- Data scenarios and push (local only). ---
 async function loadScenario(name) {
   const { source } = screenCfg();
+  if (!source) {
+    $("payload").value = "Home shows every source. The buttons above push each source's payload; pick a screen to edit one.";
+    return null;
+  }
   const variant = name.startsWith("max") ? "max" : "example";
   const data = await fetch(`/api/example/${source}?variant=${variant}`).then((x) => x.json());
   const stale = name.endsWith("stale");
@@ -216,8 +255,21 @@ async function loadScenario(name) {
   $("payload").value = JSON.stringify(data, null, 2);
   return data;
 }
-async function push() {
+// Home has no source: push the scenario to every source in turn.
+async function pushEverySource(scenario) {
+  const home = $("screenSel").value;
+  for (const s of config.screens.filter((x) => x.source)) {
+    $("screenSel").value = s.screen;
+    await loadScenario(scenario);
+    await push(false);
+  }
+  $("screenSel").value = home;
+  await loadScenario(scenario);
+  fetchScreen("after push");
+}
+async function push(refetch = true) {
   const { source } = screenCfg();
+  if (!source) return;
   let body;
   try { body = JSON.stringify(JSON.parse($("payload").value)); }
   catch (e) { $("pushStatus").textContent = `invalid JSON: ${e.message}`; $("pushStatus").className = "bad"; return; }
@@ -228,7 +280,7 @@ async function push() {
   $("pushBody").hidden = ok;
   $("pushBody").textContent = ok ? "" : JSON.stringify(r.body, null, 2);
   log(`push ${source} → ${r.status}`);
-  if (ok) {
+  if (ok && refetch) {
     if (target() !== "local") document.querySelector("input[value=local]").checked = true;
     fetchScreen("after push");
   }
@@ -251,8 +303,13 @@ async function init() {
   $("every").onchange = setAuto;
   ["levels", "paper"].forEach((id) => ($(id).onchange = draw));
   ["bezel", "scale"].forEach((id) => ($(id).onchange = applyScale));
-  document.querySelectorAll("[data-scenario]").forEach((b) => (b.onclick = async () => { await loadScenario(b.dataset.scenario); push(); }));
-  $("push").onclick = push;
+  document.querySelectorAll("[data-scenario]").forEach((b) => (b.onclick = async () => {
+    if (!screenCfg().source) return pushEverySource(b.dataset.scenario);
+    await loadScenario(b.dataset.scenario); push();
+  }));
+  $("push").onclick = () => push();
+  $("canvas").onclick = tap;
+  $("areas").onchange = draw;
 
   const events = new EventSource("/api/events");
   events.addEventListener("screens", (e) => { log(`changed ${JSON.parse(e.data)}`); if (target() === "local") fetchScreen("hot reload"); });
@@ -260,10 +317,19 @@ async function init() {
   events.addEventListener("worker", (e) => log(`wrangler: ${JSON.parse(e.data)}`));
 
   applyScale();
+  // Show what the local Worker already has; push the example only to
+  // sources that have nothing yet. Home, first in the list, shows them all.
+  for (const src of config.screens.filter((x) => x.source)) {
+    const r = await fetch(`/api/fetch?target=local&screen=${src.screen}`).then((x) => x.json()).catch(() => null);
+    if (r && r.status === 200 && r.headers["x-data-as-of"] == null) {
+      $("screenSel").value = src.screen;
+      await loadScenario("fresh");
+      await push(false);
+    }
+  }
+  $("screenSel").value = config.screens[0].screen;
   await loadScenario("fresh");
-  // Show what the local Worker already has; push the example only if it has nothing yet.
   await fetchScreen("start");
-  if (current && current.status === 200 && current.headers["x-data-as-of"] == null) await push();
 }
 init();
 </script>
