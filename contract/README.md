@@ -6,6 +6,7 @@ Producers push one JSON document per source to `POST /ingest/<source>`. Each sou
 |---|---|---|---|---|
 | `trade-plans` | [trade-plans.schema.json](trade-plans.schema.json) | trading producer | `INGEST_SECRET_TRADING` | `/screen/trade-plans.png` |
 | `market-summary` | [market-summary.schema.json](market-summary.schema.json) | AI summary agent | `INGEST_SECRET_SUMMARY` | `/screen/market-summary.png` |
+| `daily-check` | [daily-check.schema.json](daily-check.schema.json) | daily memory and setup check routine | `INGEST_SECRET_DAILY_CHECK` | `/screen/daily-check.png` |
 
 ## Rules every payload follows
 
@@ -14,6 +15,7 @@ Producers push one JSON document per source to `POST /ingest/<source>`. Each sou
 - `market_status` is optional. When a producer sends `closed`, `pre-market` or `after-hours`, the trade-plans screen shows its market-closed notice even during regular hours (for holidays and half days). It never makes data count as fresh: the stale check uses the clock only.
 - Trade-plan prices must be ordered by side: long `stop < entry < target`, short `target < entry < stop`. The Worker checks this after the schema and answers `422` with the plan's path (`#/plans/2`).
 - Limits are set to what fits on the screen: for example 80-character headlines, at most 4 indices with 6-character symbols, and changes between -99.99% and 99.99%. Longer lists (plans, points, watch symbols) are accepted and shown as `+ N more`.
+- Daily check: `as_of` is when the run finished. A failed run still pushes, with `status: "failed"` and an `error` (required then, rejected otherwise). The routine writes its notes first and pushes the same content, so the screen and the notes match.
 - Unknown fields are rejected (`additionalProperties: false`), so typos fail loudly.
 - Payloads carry display data only. Nothing in them triggers an action.
 

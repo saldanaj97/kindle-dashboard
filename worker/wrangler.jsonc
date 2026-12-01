@@ -33,6 +33,7 @@
     "required": [
       "INGEST_SECRET_TRADING",
       "INGEST_SECRET_SUMMARY",
+      "INGEST_SECRET_DAILY_CHECK",
       "ACCESS_TEAM_DOMAIN",
       "ACCESS_AUD"
     ]

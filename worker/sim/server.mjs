@@ -32,6 +32,7 @@ const LIVE_BASE = (process.env.SIM_LIVE_URL ?? "").replace(/\/$/, "");
 const SCREENS = [
   { screen: "trade-plans", source: "trade-plans", secretVar: "INGEST_SECRET_TRADING" },
   { screen: "market-summary", source: "market-summary", secretVar: "INGEST_SECRET_SUMMARY" },
+  { screen: "daily-check", source: "daily-check", secretVar: "INGEST_SECRET_DAILY_CHECK" },
 ];
 const SCREEN_SIZE = { width: 1072, height: 1448 };
 

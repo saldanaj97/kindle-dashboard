@@ -6,7 +6,8 @@ export type StaleReason =
   | { kind: "no-data" }
   | { kind: "bad-time" }
   | { kind: "too-old"; marketAgeSeconds: number; maxAgeSeconds: number }
-  | { kind: "future"; aheadSeconds: number };
+  | { kind: "future"; aheadSeconds: number }
+  | { kind: "missed-run"; dueLabel: string };
 
 /** Why the market is closed. Shown as a quieter notice, never as STALE. */
 export type ClosedReason = MarketStatus | "weekend" | "outside-hours";
@@ -187,6 +188,119 @@ export function evaluateFreshness({ asOf, now, maxAgeSeconds, marketStatus }: Fr
   return { stale: reasons.length > 0, reasons, ageSeconds, marketClosed };
 }
 
+/** A daily weekday producer: one push expected each Mon-Fri, done by `dueMinutes` past midnight in `timeZone`. */
+export interface WeekdaySchedule {
+  timeZone: string;
+  dueMinutes: number;
+}
+
+const zoneFormatters = new Map<string, Intl.DateTimeFormat>();
+
+function zoneParts(t: Date, timeZone: string) {
+  let f = zoneFormatters.get(timeZone);
+  if (!f) {
+    f = new Intl.DateTimeFormat("en-US", {
+      timeZone,
+      weekday: "short",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      hourCycle: "h23",
+    });
+    zoneFormatters.set(timeZone, f);
+  }
+  const p = Object.fromEntries(f.formatToParts(t).map((x) => [x.type, x.value]));
+  return {
+    weekday: p.weekday!,
+    year: Number(p.year),
+    month: Number(p.month),
+    day: Number(p.day),
+    minutes: Number(p.hour) * 60 + Number(p.minute),
+  };
+}
+
+/** The instant when the wall clock in `timeZone` reads `minutes` past midnight on that date. */
+export function zonedInstant(timeZone: string, year: number, month: number, day: number, minutes: number): Date {
+  const wall = Date.UTC(year, month - 1, day, 0, minutes);
+  // Guess with the offset at the wall time, then correct once for a DST change in between.
+  let t = wall;
+  for (let i = 0; i < 2; i++) {
+    const p = zoneParts(new Date(t), timeZone);
+    const seen = Date.UTC(p.year, p.month - 1, p.day, 0, p.minutes);
+    t += wall - seen;
+  }
+  return new Date(t);
+}
+
+/**
+ * The most recent weekday push that should have landed by `now`: its due
+ * time, and the start of its day (a push from that day or later counts).
+ */
+export function lastDueRun(now: Date, schedule: WeekdaySchedule): { due: Date; dayStart: Date } {
+  const today = zoneParts(now, schedule.timeZone);
+  // Noon UTC lands on the same calendar date in every US time zone.
+  let probe = Date.UTC(today.year, today.month - 1, today.day, 12);
+  // A weekend plus today is at most 4 dates back.
+  for (let i = 0; i < 5; i++, probe -= DAY_MS) {
+    const p = zoneParts(new Date(probe), schedule.timeZone);
+    if (isWeekend(p.weekday)) continue;
+    const due = zonedInstant(schedule.timeZone, p.year, p.month, p.day, schedule.dueMinutes);
+    if (due.getTime() <= now.getTime()) {
+      return { due, dayStart: zonedInstant(schedule.timeZone, p.year, p.month, p.day, 0) };
+    }
+  }
+  throw new Error("no weekday due time within 5 days");
+}
+
+/** "Tue 9:00 AM CST", built from parts so ICU punctuation and spacing don't leak in. */
+function dueLabel(due: Date, timeZone: string): string {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone,
+    weekday: "short",
+    hour: "numeric",
+    minute: "2-digit",
+    timeZoneName: "short",
+  }).formatToParts(due);
+  const p = Object.fromEntries(parts.map((x) => [x.type, x.value]));
+  return `${p.weekday} ${p.hour}:${p.minute} ${p.dayPeriod} ${p.timeZoneName}`;
+}
+
+export interface WeekdayFreshnessInput {
+  asOf: string | undefined;
+  now: Date;
+  schedule: WeekdaySchedule;
+}
+
+/**
+ * Freshness for a once-a-weekday producer, by the wall clock instead of
+ * market hours. STALE when there is no data, the time is unreadable or in
+ * the future, or the most recent weekday run that was due by now never
+ * arrived (data older than the start of that run's day). Friday's run stays
+ * fresh over the weekend until Monday's due time. The market-closed state
+ * is still reported, for the x-market-open header.
+ */
+export function evaluateWeekdayFreshness({ asOf, now, schedule }: WeekdayFreshnessInput): Freshness {
+  const reasons: StaleReason[] = [];
+  let ageSeconds: number | null = null;
+  if (asOf === undefined) {
+    reasons.push({ kind: "no-data" });
+  } else {
+    const t = Date.parse(asOf);
+    if (Number.isNaN(t)) {
+      reasons.push({ kind: "bad-time" });
+    } else {
+      ageSeconds = Math.round((now.getTime() - t) / 1000);
+      const { due, dayStart } = lastDueRun(now, schedule);
+      if (t < dayStart.getTime()) reasons.push({ kind: "missed-run", dueLabel: dueLabel(due, schedule.timeZone) });
+      if (-ageSeconds > CLOCK_SKEW_SECONDS) reasons.push({ kind: "future", aheadSeconds: -ageSeconds });
+    }
+  }
+  const session = regularSessionStatus(now);
+  return { stale: reasons.length > 0, reasons, ageSeconds, marketClosed: session === "open" ? null : session };
+}
+
 export function formatDuration(seconds: number): string {
   const s = Math.abs(seconds);
   if (s < 90) return `${s} s`;
@@ -209,6 +323,8 @@ export function describeReason(r: StaleReason): string {
       return `${formatDuration(r.marketAgeSeconds)} old in market hours (limit ${formatDuration(r.maxAgeSeconds)})`;
     case "future":
       return `Data time is ${formatDuration(r.aheadSeconds)} in the future`;
+    case "missed-run":
+      return `Missed the run due ${r.dueLabel}`;
   }
 }
 
