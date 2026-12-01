@@ -3,7 +3,7 @@ import { SignJWT, createLocalJWKSet, exportJWK, generateKeyPair, type JWK } from
 import { beforeAll, describe, expect, it } from "vitest";
 import { accessConfig, checkAccess, verifyAccessToken, type AccessConfig } from "../src/access";
 
-const config: AccessConfig = { teamDomain: "https://example-team.cloudflareaccess.com", aud: "test-aud-tag" };
+const config = { teamDomain: "https://example-team.cloudflareaccess.com", aud: "test-aud-tag" } satisfies AccessConfig;
 
 let privateKey: CryptoKey;
 let otherPrivateKey: CryptoKey;
@@ -80,6 +80,24 @@ describe("accessConfig", () => {
     expect(accessConfig({ ACCESS_AUD: "x" })).toBeNull();
     expect(accessConfig({ ACCESS_TEAM_DOMAIN: "http://example-team.cloudflareaccess.com", ACCESS_AUD: "x" })).toBeNull();
     expect(accessConfig({ ACCESS_TEAM_DOMAIN: `${config.teamDomain}/`, ACCESS_AUD: " test-aud-tag " })).toEqual(config);
+    expect(accessConfig({ ACCESS_TEAM_DOMAIN: config.teamDomain, ACCESS_AUD: " , " })).toBeNull();
+  });
+
+  it("reads several comma-separated AUD tags, for a separate web app Access application", () => {
+    expect(accessConfig({ ACCESS_TEAM_DOMAIN: config.teamDomain, ACCESS_AUD: "kindle-aud, web-aud," })).toEqual({
+      teamDomain: config.teamDomain,
+      aud: ["kindle-aud", "web-aud"],
+    });
+  });
+});
+
+describe("verifyAccessToken with several AUD tags", () => {
+  const both: AccessConfig = { teamDomain: config.teamDomain, aud: ["kindle-aud", "web-aud"] };
+
+  it("accepts a token for either application and rejects any other", async () => {
+    expect((await verifyAccessToken(await token({ aud: ["web-aud"] }), both, keys)).ok).toBe(true);
+    expect((await verifyAccessToken(await token({ aud: ["kindle-aud"] }), both, keys)).ok).toBe(true);
+    expect((await verifyAccessToken(await token({ aud: ["other-aud"] }), both, keys)).ok).toBe(false);
   });
 });
 
