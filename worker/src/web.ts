@@ -30,7 +30,7 @@ main { padding: 8px 20px 32px; max-width: 1100px; }
 .tile h2 { margin: 0; font-size: 18px; text-transform: uppercase; letter-spacing: .03em; }
 .tile .status { font-size: 28px; font-weight: 700; line-height: 1.15; }
 .tile .line { overflow-wrap: anywhere; }
-.tile .asof:first-of-type { margin-top: auto; }
+.tile .foot { margin-top: auto; padding-top: 4px; }
 .tile .asof { padding-top: 4px; font-size: 14px; font-weight: 700; color: var(--muted); }
 .badge { font-size: 14px; font-weight: 700; padding: 2px 8px; border: 2px solid var(--line); border-radius: 4px; white-space: nowrap; }
 .stale, .alarm { background: var(--fg); color: var(--bg); padding: 0 6px; border-radius: 4px; }
@@ -101,8 +101,10 @@ ${tile.lines
   .slice(0, 2)
   .map((l) => `<div class="line">${escapeHtml(l)}</div>`)
   .join("\n")}
+<div class="foot">
 ${stale ? `<div class="asof"><span class="stale">${escapeHtml(stale)}</span></div>` : ""}
 <div class="asof">${escapeHtml(dataLine(tile.asOf, tile.freshness, timeZone))}</div>
+</div>
 </a>`;
 }
 
