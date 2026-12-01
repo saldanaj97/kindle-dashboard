@@ -78,11 +78,13 @@ Lessons from the device:
 DASHBOARD_CONF=./my-test.conf sh dashboard.sh --once --dry-run
 ```
 
+Tap navigation off the device: start the Worker over HTTPS (`npx wrangler dev --local-protocol https --var ACCESS_DEV_BYPASS:1` from `worker/`), save its self-signed certificate as the config's `CA_BUNDLE`, set `NAV=1`, `TOUCH_CMD` to `touch-stub.sh` and `SCREEN="home"`, run without `--once` with `TOUCH_STUB_FILE` set, and append lines such as `tap 500 780` to that file. The log shows each `nav: tap x,y -> screen`.
+
 The fetch still runs (so point `BASE_URL` at something safe); `eips` and `lipc-set-prop` are printed instead of run, with the secret masked. Set `CACHE_DIR` to a temp folder.
 
 ## Config
 
-See `dashboard.conf.example`. Required: `BASE_URL` (must be `https://`), `SCREEN`, `CF_ACCESS_CLIENT_ID`, `CF_ACCESS_CLIENT_SECRET`. Optional: `SERVER_REFRESH` (`1`, the default, follows the Worker's refresh header; `0` always waits `REFRESH_SECONDS`), `REFRESH_SECONDS` (at least 60; default 600), `REFRESH_MAX_SECONDS` (longest wait the Worker may ask for; at least 60; default 3600), `CACHE_DIR`, `CA_BUNDLE` (adds `curl --cacert`), `PREVENT_SCREENSAVER=1` (calls `lipc-set-prop com.lab126.powerd preventScreenSaver 1`; kiosk mode sets it itself), `SLEEP_MODE` (`awake`, the default, or `suspend`; see below).
+See `dashboard.conf.example`. Required: `BASE_URL` (must be `https://`), `SCREEN` (a screen name such as `home` or `trade-plans`), `CF_ACCESS_CLIENT_ID`, `CF_ACCESS_CLIENT_SECRET`. Optional: `SERVER_REFRESH` (`1`, the default, follows the Worker's refresh header; `0` always waits `REFRESH_SECONDS`), `REFRESH_SECONDS` (at least 60; default 600), `REFRESH_MAX_SECONDS` (longest wait the Worker may ask for; at least 60; default 3600), `CACHE_DIR`, `CA_BUNDLE` (adds `curl --cacert`), `PREVENT_SCREENSAVER=1` (calls `lipc-set-prop com.lab126.powerd preventScreenSaver 1`; kiosk mode sets it itself), `SLEEP_MODE` (`awake`, the default, `suspend`, or `auto`; see below and Tap navigation), `NAV`, `TOUCH_CMD`, `NAV_IDLE_SECONDS`, `AWAKE_WINDOW_SECONDS`, `TOUCH_WAKE_PATH` (Tap navigation).
 
 ## Refresh timing
 
@@ -100,6 +102,37 @@ Between refreshes the loop turns Wi-Fi off, arms the RTC alarm (`/sys/class/rtc/
 - It never suspends while a computer is on the USB cable (`/sys/class/udc/*/state` is `configured`), so plugging one in brings SSH back within one refresh.
 - The kernel refuses to suspend while Wi-Fi is connected or the display is still updating (wake locks `WLAN`, `hwtcon_wakelock`, `cmdq_wakelock`); hence Wi-Fi off and a 5 s pause first. If it still refuses after 5 tries, that cycle sleeps awake and logs `suspend refused`.
 - Use it with kiosk mode: with the Kindle interface running, its own wake locks keep the device from suspending.
+
+## Tap navigation (`NAV=1`, not yet on the device)
+
+With `NAV=1`, a tap opens another screen: set `SCREEN="home"`, tap a tile to open its screen, tap a screen's title to go back. After `NAV_IDLE_SECONDS` (default 120) without a tap, the Kindle returns to `SCREEN`. Each screen response carries an `x-nav` header (see the main README) that says where each tap goes; the script saves it next to the image as `nav.map` and looks taps up in it. A tap only ever fetches another screen, so it can't trigger anything (standing rule 2). Off by default: `NAV=0` behaves exactly as before.
+
+**Touch reader.** `dashboard.sh` reads taps through `TOUCH_CMD`, a separate program with one job:
+
+```
+$TOUCH_CMD wait <seconds>    # prints "tap <x> <y>" in screen pixels and exits 0,
+                             # or exits non-zero with no output on timeout
+```
+
+`touch-stub.sh` is a stand-in for dry runs off the device: it hands out taps written to `TOUCH_STUB_FILE`, one `tap <x> <y>` line each. **The real reader doesn't exist yet.** It needs these facts from the Kindle (over USB SSH):
+
+1. Which input device is the touchscreen, and which is the power button: `cat /proc/bus/input/devices`.
+2. Raw touch events while tapping each corner of the screen, to get the coordinate range, rotation and multi-touch protocol: `hexdump -v -e '16/1 "%02x " "\n"' /dev/input/eventN` (or `od` if `hexdump` is missing).
+3. Which tools busybox has for a shell-only reader: `busybox --list | grep -E 'hexdump|od|timeout|dd'`.
+
+**Power (`SLEEP_MODE=auto`).** Awake on a charger, deep sleep on battery:
+
+- **On a charger** (`powerd`'s `isCharging`, or a battery status of `Charging` or `Full`): it never suspends, so taps work at any time.
+- **On battery:** after each refresh it deep-sleeps until the next one. Waking it early opens a tap window: it fetches a fresh image and reads taps for `AWAKE_WINDOW_SECONDS` (default 90, longer after each tap). When the window ends, it goes back to `SCREEN` and sleeps again.
+- **What wakes it early:** the power button should, as it does on a stock Kindle. A tap can too if the touch controller can be a wake source: set `TOUCH_WAKE_PATH` to the controller's `power/wakeup` file and the script writes `enabled` there before each suspend.
+
+Both wake paths need checking on the device:
+
+4. Power button: `echo 0 > /sys/class/rtc/rtc0/wakealarm; echo $(( $(cat /sys/class/rtc/rtc0/since_epoch) + 120 )) > /sys/class/rtc/rtc0/wakealarm; echo mem > /sys/power/state` with Wi-Fi off, press the button after ~20 s, and confirm it woke well before 120 s (`dmesg | tail`).
+5. Tap: find the touch controller's wakeup file (`ls /sys/bus/i2c/devices/*/power/wakeup`, matched to the device from step 1), `echo enabled >` it, then repeat step 4 tapping the screen instead.
+6. Charger detection: `lipc-get-prop com.lab126.powerd isCharging` and `cat /sys/class/power_supply/*/status`, on and off the charger.
+
+If a tap can't wake it, the power button is the way in on battery. If neither works, `SLEEP_MODE=awake` keeps taps live on battery, at a battery cost the device check would measure.
 
 ## Device results
 
