@@ -22,7 +22,7 @@ for arg in "$@"; do
     --once) ONCE=1 ;;
     --dry-run) DRY_RUN=1 ;;
     --check) CHECK=1 ;;
-    -h|--help) sed -n '2,14p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,15p' "$0"; exit 0 ;;
     *) echo "unknown argument: $arg" >&2; exit 2 ;;
   esac
 done
@@ -370,6 +370,8 @@ awake_until=0
 # should be fetched before the scheduled refresh; returns 1 at the refresh.
 wait_nav() {
   deadline=$(( $(date +%s) + $1 ))
+  # Set when suspend is configured but fails: stay awake and keep reading taps.
+  no_suspend=0
   while :; do
     now=$(date +%s)
     left=$((deadline - now))
@@ -380,14 +382,18 @@ wait_nav() {
       current=$SCREEN
       return 0
     fi
-    if should_suspend && [ "$now" -ge "$awake_until" ]; then
+    if [ "$no_suspend" = 0 ] && should_suspend && [ "$now" -ge "$awake_until" ]; then
       # Leave SCREEN up while asleep, not a screen someone left open.
       if [ "$current" != "$SCREEN" ]; then
         current=$SCREEN
         return 0
       fi
-      wait_next "$left"
+      suspend_for "$left"
       rc=$?
+      if [ "$rc" = 1 ]; then
+        no_suspend=1
+        continue
+      fi
       [ "$rc" = 2 ] || return 1
       # Woken by a person: fresh image, then taps on.
       awake_until=$(( $(date +%s) + AWAKE_WINDOW_SECONDS ))
@@ -399,18 +405,21 @@ wait_nav() {
       idle_left=$((last_tap + NAV_IDLE_SECONDS - now))
       [ "$idle_left" -lt "$listen" ] && listen=$idle_left
     fi
-    if should_suspend; then
+    if [ "$no_suspend" = 0 ] && should_suspend; then
       win_left=$((awake_until - now))
       [ "$win_left" -lt "$listen" ] && listen=$win_left
     fi
     [ "$listen" -lt 1 ] && listen=1
     # In the background and waited for, like nap, so TERM (initctl stop) is
     # handled at once instead of after the whole listen.
+    started=$(date +%s)
     "$TOUCH_CMD" wait "$listen" > "$CACHE_DIR/touch.out" 2>/dev/null &
     touch_pid=$!
     wait "$touch_pid"
     touch_pid=""
     ev=$(head -n 1 "$CACHE_DIR/touch.out" 2>/dev/null)
+    # A reader that fails at once (device missing or busy) must not spin.
+    [ -z "$ev" ] && [ "$(date +%s)" -le "$started" ] && nap 1
     # Expect exactly "tap <x> <y>"; anything else is a timeout or noise.
     kind=""; tx=""; ty=""; extra=""
     read -r kind tx ty extra <<EOF2
@@ -462,8 +471,14 @@ while :; do
   [ "$ONCE" = 1 ] && exit "$ok"
   if [ "$NAV" = 1 ]; then
     # After a failed fetch the last good image stays up, and so does its tap
-    # map, so taps keep working from the screen actually shown.
-    if [ "$ok" = 0 ]; then shown=$current; else current=${shown:-$SCREEN}; fi
+    # map, so taps keep working from the screen actually shown. A failed tap
+    # stays on the screen shown; a failed return to SCREEN keeps aiming at
+    # SCREEN, retried at the refresh, so it can't bounce straight back.
+    if [ "$ok" = 0 ]; then
+      shown=$current
+    elif [ "$current" != "$SCREEN" ]; then
+      current=${shown:-$SCREEN}
+    fi
     wait_nav "$next"
   else
     wait_next "$next"
