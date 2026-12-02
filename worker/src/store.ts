@@ -16,3 +16,7 @@ export async function putLatest(kv: KVNamespace, source: SourceName, payload: un
 export async function getLatest<T>(kv: KVNamespace, source: SourceName): Promise<StoredPayload<T> | null> {
   return kv.get<StoredPayload<T>>(key(source), "json");
 }
+
+export async function deleteLatest(kv: KVNamespace, source: SourceName): Promise<void> {
+  await kv.delete(key(source));
+}
