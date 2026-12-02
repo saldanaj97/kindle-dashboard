@@ -16,7 +16,7 @@ dev board, weather …  ──POST──▶    renders each screen to a grayscal
 ```
 
 - **Backend:** a Cloudflare Worker. It owns the ingest API, storage, rendering, and the data contract producers follow.
-- **Producers:** live with the data they report. Each one authenticates with its own secret and only pushes data.
+- **Producers:** live with the data they report. Each one authenticates with its own secret and pushes data to, or clears, only its own source.
 - **Kindle client:** a shell script on the jailbroken Kindle that fetches a screen, shows it with `eips -g`, and sleeps for as long as the Worker's `x-refresh-seconds` header says: 5 minutes while the market is open, 30 minutes while it is closed. It holds only a Cloudflare Access service token.
 
 ## Run it locally
@@ -56,7 +56,7 @@ curl -i -X POST http://localhost:8787/ingest/trade-plans \
 curl -o /tmp/trade-plans.png http://localhost:8787/screen/trade-plans.png
 ```
 
-A missing or wrong secret gets `401`. The data contract and every response code are in [contract/README.md](contract/README.md).
+A missing or wrong secret gets `401`. A producer can clear its source with `DELETE /ingest/<source>` and the same secret (see "Clearing a source" in [contract/README.md](contract/README.md)). The data contract and every response code are in [contract/README.md](contract/README.md).
 
 ## Screens
 
