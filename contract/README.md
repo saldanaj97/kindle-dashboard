@@ -28,7 +28,20 @@ curl -X POST "$BASE_URL/ingest/trade-plans" \
   --data @contract/examples/trade-plans.json
 ```
 
-Responses: `204` stored, `400` not JSON, `401` missing or wrong secret, `404` unknown source, `405` not a POST, `413` body over 64 KB (counted while reading, with or without `Content-Length`), `415` not `application/json`, `422` fails the schema or the extra checks: prices in order for the side, numbers finite, `as_of` on or after 2000-01-01 (the body lists the errors).
+Responses: `204` stored, `400` not JSON, `401` missing or wrong secret, `404` unknown source, `405` not a POST or DELETE, `413` body over 64 KB (counted while reading, with or without `Content-Length`), `415` not `application/json`, `422` fails the schema or the extra checks: prices in order for the side, numbers finite, `as_of` on or after 2000-01-01 (the body lists the errors).
+
+### Clearing a source
+
+A producer can clear its own source, for example to take made-up test data off the screens:
+
+```sh
+curl -X DELETE "$BASE_URL/ingest/trade-plans" \
+  -H "Authorization: Bearer $INGEST_SECRET_TRADING"
+```
+
+Responses: `204` cleared (also when nothing was stored), `401` missing or wrong secret (including another producer's secret), `404` unknown source, `405` not a POST or DELETE.
+
+The secret is the same one a push uses, and it only clears the source its producer owns. No body is read. The screen shows "no data yet" again. Storage is eventually consistent, so the delete can take up to about a minute to show everywhere.
 
 ## Examples
 
