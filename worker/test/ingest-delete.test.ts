@@ -34,6 +34,7 @@ describe("DELETE /ingest/<source>", () => {
     const res = await del("trade-plans");
     expect(res.status).toBe(204);
     expect(await res.text()).toBe("");
+    expect(res.headers.get("cache-control")).toBe("no-store");
     expect(await stored("trade-plans")).toBeNull();
   });
 

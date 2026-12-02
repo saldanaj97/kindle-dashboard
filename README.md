@@ -56,7 +56,7 @@ curl -i -X POST http://localhost:8787/ingest/trade-plans \
 curl -o /tmp/trade-plans.png http://localhost:8787/screen/trade-plans.png
 ```
 
-A missing or wrong secret gets `401`. A producer can clear its source with `DELETE /ingest/<source>` and the same secret (see "Clearing a source" in [contract/README.md](contract/README.md)). The data contract and every response code are in [contract/README.md](contract/README.md).
+A missing or wrong secret gets `401`. A producer can clear its source with `DELETE /ingest/<source>` and the same secret. The data contract, clearing a source and every response code are in [contract/README.md](contract/README.md).
 
 ## Screens
 

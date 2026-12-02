@@ -34,7 +34,7 @@ async function handleIngest(request: Request, env: Env, source: string): Promise
   // DELETE clears the stored payload. It never reads the body or looks at content headers.
   if (request.method === "DELETE") {
     await deleteLatest(env.DASHBOARD_KV, source);
-    return new Response(null, { status: 204 });
+    return new Response(null, { status: 204, headers: { "cache-control": "no-store" } });
   }
 
   const contentType = request.headers.get("content-type") ?? "";
