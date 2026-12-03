@@ -2,7 +2,7 @@
 
 Turns a jailbroken Kindle into an e-ink dashboard. Producers in the cloud push data to a small backend, the backend draws each screen as a PNG, and the Kindle only downloads and shows images.
 
-Status: backend and first two screens are deployed behind Cloudflare Access (the owner's domain is not in the repo; see Deploying to set up your own). No producer pushes real data yet. The Kindle client is partly tested on a jailbroken Kindle (see `kindle/README.md`).
+Status: the backend, Home and its three screens (trade plans, market summary, daily check) and the web app are deployed behind Cloudflare Access (the owner's domain is not in the repo; see Deploying to set up your own). No producer pushes real data yet. The Kindle client runs on a jailbroken Kindle in kiosk mode with deep sleep; battery life over days and a few details are not tested yet (see `kindle/README.md`).
 
 ## How it fits together
 
@@ -103,9 +103,12 @@ It is read-only: GET and HEAD only, no scripts, no forms, a strict Content-Secur
 
 The current Access application only lets the Kindle's service token through, so a browser gets a 403 until you add a sign-in for yourself. In Zero Trust:
 
-1. Open the dashboard's Access application (the one with path `screen/*`) and add a public hostname: your domain with path `app`. That covers `/app` and everything under it.
-2. Add a policy to the same application: action **Allow**, include **Emails** = your own email. Keep the existing **Service Auth** policy for the Kindle.
-3. Check: open `https://<your-domain>/app` in a private window. You get the Access sign-in, then the tiles. `curl -i https://<your-domain>/app` without a token still returns a redirect or 403.
+1. Open the dashboard's Access application (the one with path `screen/*`) and add a public hostname: your domain with path `app`. That covers `/app` and everything under it. Keep the `screen/*` hostname; replacing it locks the Kindle out.
+2. Add a policy to the same application: action **Allow**, include **Emails** = your own email. Keep the existing **Service Auth** policy for the Kindle, and check that the new policy shows as attached to the application, not only saved under Policies.
+3. If the zone has a WAF custom rule that blocks unknown paths on this hostname (for example one that allows only `/screen/` and `/ingest/`), add two exceptions to it: `/app` together with `/app/` and everything under it, and `/cdn-cgi/access/`, which is where Access finishes the sign-in. Without them a browser gets Cloudflare's block page instead of the sign-in, or a block page right after signing in.
+4. Check: open `https://<your-domain>/app` in a private window. You get the Access sign-in, then the tiles. `curl -i https://<your-domain>/app` without a token still returns a redirect or 403. `curl -i https://<your-domain>/cdn-cgi/access/authorized` returns an Access error (400), not the WAF block page (403). An unknown path such as `/nope` still returns 403. With the Kindle's `CF-Access-Client-*` headers, `/screen/home.png` still returns a PNG.
+
+Which sign-in methods you see depends on the account. Newer Zero Trust accounts use **Cloudflare** (your Cloudflare account) as the only login method, so One-time PIN isn't offered unless you add it under Integrations, Identity providers. With the Cloudflare login, the first sign-in from a fresh browser can end on the Cloudflare dashboard instead of the app; open `/app` again in the same window and it goes straight through.
 
 If you'd rather keep the browser in its own Access application (path `app`, the Allow policy), its AUD tag differs from the Kindle's. Set both on the Worker, comma-separated: `npx wrangler secret put ACCESS_AUD` with `<kindle-aud>,<web-aud>`. The Worker accepts a token for either.
 
