@@ -28,4 +28,17 @@ PREVENT_SCREENSAVER=0
 # awake (default): plain sleep between refreshes; the Kindle stays on and needs
 # a charger. suspend: deep sleep between refreshes (Wi-Fi off, RTC wake-up), so
 # it can run on battery. Never suspends while a computer is on the USB cable.
+# auto: awake on a charger, suspend on battery (see Tap navigation in README).
 SLEEP_MODE=awake
+
+# Tap navigation (see README). Off by default. With NAV=1 set SCREEN="home",
+# and TOUCH_CMD to the touch reader.
+NAV=0
+TOUCH_CMD=""
+# Back to SCREEN after this long without a tap (default 120, at least 10).
+NAV_IDLE_SECONDS=120
+# On battery, how long taps stay on after a refresh you asked for (default 90).
+AWAKE_WINDOW_SECONDS=90
+# Optional, untested: the touch controller's power/wakeup file, so a tap can
+# wake the Kindle from deep sleep.
+TOUCH_WAKE_PATH=""
