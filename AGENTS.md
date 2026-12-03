@@ -31,7 +31,7 @@ Create a new top-level folder only when its first code lands.
 
 ## Commands
 
-Run from `worker/`: `npm test` (Vitest in workerd via `@cloudflare/vitest-plugin`), `npm run typecheck`, `npm run preview` (PNGs to `out/`), `npm run sim` (screen simulator, see README), `npm run dev`. After changing `wrangler.jsonc`, run `npm run types` to regenerate `worker-configuration.d.ts`.
+Run from `worker/`: `npm test` (Vitest in workerd via `@cloudflare/vitest-plugin`), `npm run typecheck`, `npm run preview` (PNGs to `out/`), `npm run sim` (screen simulator, see README), `npm run dev`. After changing `wrangler.jsonc`, run `npm run types` to regenerate `worker-configuration.d.ts`. `npm run typecheck` and `npm test` also run in CI on every pull request and push to `main`, via the "Worker checks" workflow.
 
 After changing how a screen renders, open the PNGs from `npm run preview` and look at them before calling the work done. Tests check sizes and limits, not how a screen looks. While iterating, `npm run sim` re-renders the screen each time the Worker rebuilds.
 
