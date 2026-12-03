@@ -1,0 +1,44 @@
+# Runs the Worker's typecheck and tests on every pull request and on every
+# push to main. Needs no repository secrets and no Cloudflare credentials:
+# the tests use the made-up values in worker/vitest.config.ts. The token is
+# read-only, and there is no head.repo condition, so PRs from forks run it too.
+
+name: Worker checks
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+# A newer push to the same PR cancels its older run. On main every commit has
+# its own group, so no main run is cancelled.
+concurrency:
+  group: worker-checks-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
+env:
+  WRANGLER_SEND_METRICS: "false"
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: worker
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: worker/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - run: npm run typecheck
+      - run: npm test
