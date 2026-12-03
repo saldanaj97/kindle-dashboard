@@ -71,7 +71,7 @@ describe("POST /ingest auth and storage", () => {
   it("returns 405 for GET on ingest", async () => {
     const res = await ingest("trade-plans", "", { method: "GET" });
     expect(res.status).toBe(405);
-    expect(res.headers.get("allow")).toBe("POST");
+    expect(res.headers.get("allow")).toBe("POST, DELETE");
   });
 
   it("returns 415 for a non-JSON content type", async () => {

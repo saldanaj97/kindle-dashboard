@@ -2,7 +2,7 @@ import { MAX_INGEST_BYTES, PRODUCERS, REFRESH, SOURCES, isScreenName, isSourceNa
 import { refreshSeconds } from "./freshness";
 import { bearerToken, secretMatches } from "./auth";
 import { readBodyLimited } from "./body";
-import { putLatest } from "./store";
+import { deleteLatest, putLatest } from "./store";
 import { validatePayload } from "./validate";
 import { loadScreen, loadTiles, renderHomeScreen, renderScreen } from "./screens";
 import { checkAccess } from "./access";
@@ -11,6 +11,7 @@ import { HTML_HEADERS, homePage, screenPage } from "./web";
 
 // Routes:
 //   POST /ingest/<source>      producers push data; per-producer secret
+//   DELETE /ingest/<source>    a producer clears its own source; same per-producer secret
 //   GET  /screen/<name>.png    the Kindle fetches screens; behind Cloudflare Access
 //   GET  /app[/<name>[.png]]   the web app: same tiles and screens for a browser; behind Access
 // Nothing the Kindle can reach triggers an action (standing rule 2).
@@ -19,13 +20,21 @@ const json = (status: number, body: unknown, headers: HeadersInit = {}) =>
   Response.json(body, { status, headers: { "cache-control": "no-store", ...headers } });
 
 async function handleIngest(request: Request, env: Env, source: string): Promise<Response> {
-  if (request.method !== "POST") return json(405, { error: "method not allowed" }, { allow: "POST" });
+  if (request.method !== "POST" && request.method !== "DELETE") {
+    return json(405, { error: "method not allowed" }, { allow: "POST, DELETE" });
+  }
   if (!isSourceName(source)) return json(404, { error: "unknown source" });
 
-  // Authenticate before reading the body.
+  // Authenticate before anything else is done with the request: no body, content type or KV access first.
   const secretName = PRODUCERS[SOURCES[source].producer];
   if (!(await secretMatches(bearerToken(request), env[secretName]))) {
     return json(401, { error: "unauthorized" }, { "www-authenticate": "Bearer" });
+  }
+
+  // DELETE clears the stored payload. It never reads the body or looks at content headers.
+  if (request.method === "DELETE") {
+    await deleteLatest(env.DASHBOARD_KV, source);
+    return new Response(null, { status: 204, headers: { "cache-control": "no-store" } });
   }
 
   const contentType = request.headers.get("content-type") ?? "";
